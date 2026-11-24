@@ -1,0 +1,23 @@
+# Fournisseurs du modèle, derrière une seule adresse locale (http://127.0.0.1:4000).
+# L'agent ne connaît que les alias « principal » et « rapide » : changer de fournisseur se fait ici.
+model_list:
+  - model_name: principal
+    litellm_params:
+      model: groq/openai/gpt-oss-120b
+      api_key: os.environ/GROQ_API_KEY
+  - model_name: rapide
+    litellm_params:
+      model: groq/openai/gpt-oss-20b
+      api_key: os.environ/GROQ_API_KEY
+  # Second fournisseur (facultatif) : décommentez après avoir créé une clé Google AI Studio,
+  # puis ajoutez « principal-secours » dans fallbacks ci-dessous.
+  # - model_name: principal-secours
+  #   litellm_params:
+  #     model: gemini/gemini-2.5-flash
+  #     api_key: os.environ/GEMINI_API_KEY
+litellm_settings:
+  drop_params: true
+  num_retries: 2
+  # fallbacks: [{"principal": ["principal-secours"]}]
+general_settings:
+  master_key: os.environ/LITELLM_KEY

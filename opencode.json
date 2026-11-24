@@ -1,0 +1,37 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "providers": {
+    "projet": {
+      "name": "LiteLLM (local)",
+      "package": "aisdk:@ai-sdk/openai-compatible",
+      "settings": { "apiKey": "{env:LITELLM_KEY}", "baseURL": "{env:LITELLM_URL}" },
+      "models": {
+        "principal": { "name": "Modèle principal", "capabilities": { "tools": true } },
+        "rapide": { "name": "Modèle rapide", "capabilities": { "tools": true } }
+      }
+    }
+  },
+  "model": "projet/principal",
+  "default_agent": "assistant",
+  "permissions": [
+    { "action": "*", "resource": "*", "effect": "ask" },
+    { "action": "webfetch", "resource": "*", "effect": "deny" }
+  ],
+  "agents": {
+    "assistant": {
+      "description": "Agent du projet : utilise uniquement les outils du serveur MCP du projet.",
+      "mode": "primary",
+      "system": "Tu es l'agent du projet décrit dans AGENTS.md. Tu utilises uniquement les outils du serveur « projet ». Tout chiffre ou fait vient d'un outil ; tu cites le champ qui le justifie. Si un outil renvoie une erreur, lis son message et corrige l'appel. Si une action est refusée, dis-le et propose une autre voie. Réponds en français, brièvement.",
+      "permissions": [
+        { "action": "*", "resource": "*", "effect": "deny" },
+        { "action": "projet_*", "resource": "*", "effect": "allow" },
+        { "action": "projet_enregistrer_note", "resource": "*", "effect": "ask" }
+      ]
+    }
+  },
+  "mcp": {
+    "servers": {
+      "projet": { "type": "local", "command": ["node", "scripts/serveur-mcp.mjs"] }
+    }
+  }
+}

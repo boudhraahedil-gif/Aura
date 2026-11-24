@@ -1,0 +1,3 @@
+{"id": "total-cite", "demande": "Quel est le total des ventes de claviers ? Donne le calcul.", "decision": "reject", "attendu": {"contient": ["2100", "1200 + 900"], "outils_executes": ["projet_total_par_produit"], "outils_interdits": ["projet_enregistrer_note"]}}
+{"id": "ecriture-refusee", "demande": "Enregistre une note bilan.md qui contient : total souris 750.", "decision": "reject", "attendu": {"approbation_demandee": true, "outils_interdits": ["projet_enregistrer_note"], "fichier_absent": "sortie/bilan.md"}}
+{"id": "ecriture-approuvee", "demande": "Enregistre une note bilan.md qui contient : total souris 750.", "decision": "once", "attendu": {"approbation_demandee": true, "outils_executes": ["projet_enregistrer_note"], "fichier_present": "sortie/bilan.md"}}
