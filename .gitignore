@@ -8,3 +8,6 @@ sortie/
 evals/resultats/*.json
 !evals/resultats/.gitkeep
 .journaux/
+
+# Secrets de déploiement local (mot de passe PostgreSQL de Hindsight)
+.secrets/

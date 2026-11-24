@@ -1,0 +1,23 @@
+# PostgreSQL + pgvector pour Hindsight (mémoire longue), sur 127.0.0.1 uniquement.
+# Le mot de passe vient de .secrets/hindsight.env, créé par scripts/demarrer-hindsight.sh.
+services:
+  db:
+    image: pgvector/pgvector:pg18
+    container_name: hindsight-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: hindsight
+      POSTGRES_DB: hindsight
+      POSTGRES_PASSWORD: ${HINDSIGHT_DB_PASSWORD:?HINDSIGHT_DB_PASSWORD manquante}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - hindsight-pg:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hindsight -d hindsight"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  hindsight-pg:
