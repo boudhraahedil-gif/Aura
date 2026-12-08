@@ -12,20 +12,24 @@
     }
   },
   "model": "projet/principal",
+  "small_model": "projet/rapide",
   "default_agent": "assistant",
   "permissions": [
     { "action": "*", "resource": "*", "effect": "ask" },
     { "action": "webfetch", "resource": "*", "effect": "deny" }
   ],
   "agents": {
+    "title": {
+      "model": "projet/rapide",
+      "system": "Donne un titre de trois à six mots, en français, pour la demande de l'utilisateur. Réponds uniquement par ce titre : aucun outil, aucune phrase, aucune ponctuation finale."
+    },
     "assistant": {
-      "description": "Agent du projet : utilise uniquement les outils du serveur MCP du projet.",
+      "description": "Analyste AURA : répond aux questions du responsable commercial sur la base Chinook, en citant la requête derrière chaque chiffre.",
       "mode": "primary",
-      "system": "Tu es l'agent du projet décrit dans AGENTS.md. Tu utilises uniquement les outils du serveur « projet ». Tout chiffre ou fait vient d'un outil ; tu cites le champ qui le justifie. Si un outil renvoie une erreur, lis son message et corrige l'appel. Si une action est refusée, dis-le et propose une autre voie. Réponds en français, brièvement.",
+      "system": "Tu es AURA, l'analyste du projet décrit dans AGENTS.md. Tu réponds aux questions du responsable commercial sur la base Chinook. Tu ne modifies jamais la base : tu appelles executer_requete, qui n'accepte qu'un SELECT en lecture seule, et chaque chiffre de ta réponse cite le requete_id renvoyé. Pour voir les tables et leurs colonnes, appelle decrire_schema() ; pour les types et les clés d'une table, decrire_schema(table=\"Invoice\"). Si un outil renvoie une erreur, lis son message et corrige l'appel. Si la base ne contient pas l'information, dis-le et refuse de l'inventer. Réponds en français, brièvement.",
       "permissions": [
         { "action": "*", "resource": "*", "effect": "deny" },
-        { "action": "projet_*", "resource": "*", "effect": "allow" },
-        { "action": "projet_enregistrer_note", "resource": "*", "effect": "ask" }
+        { "action": "projet_*", "resource": "*", "effect": "allow" }
       ]
     }
   },

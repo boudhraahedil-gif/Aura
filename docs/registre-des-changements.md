@@ -5,5 +5,5 @@ Chaque changement du prompt, d'un outil, du modèle ou de la porte est une nouve
 
 | Version | Date | Changement | Raison | pass^k avant → après | Régressions |
 |---|---|---|---|---|---|
-| v0 | | dépôt de départ | | | |
-| v1 | 24/11/2026 | déploiement Linux : Hindsight 1.2.1 + PostgreSQL/pgvector (Docker), LiteLLM 1.109.1, OpenCode 2.2.5 ; scripts `demarrer-hindsight.sh` / `arreter-hindsight.sh` ; `setsid` dans `demarrer.sh` | rendre la mémoire longue et l'agent exécutables sur la machine cible | — → **2/3** (k=3) | `total-cite` échoue 1 fois sur 3 (le calcul `1200 + 900` n'est pas recopié) |
+| v0 | 24/11/2026 | dépôt de départ : outils d'exemple `total_par_produit` / `enregistrer_note`, 3 cas, déploiement Linux (Hindsight 1.2.1 + pgvector, LiteLLM 1.109.1, OpenCode 2.2.5) | établir la mesure de référence de l'installation | — → **2/3** (k=3) | `total-cite` échoue 1 fois sur 3 (calcul non recopié) ; jeu de cas d'exemple, non comparable à v0.1 |
+| v0.1 | 24/11/2026 | outils d'exemple remplacés par `decrire_schema` et `executer_requete` ; `outils/lecture.py` (trois verrous) ; 21 tests ; 10 cas AURA avec `valeurs`/`tolerance` ; agent et permissions réécrits ; schéma compact ; modèle `deepseek-v4.1-flash` via OpenCode Go (Groq gratuit abandonné) ; évaluation cadencée `--tpm` et reprise des 429 | passer du jeu d'exemple au sujet AURA et rendre chaque chiffre traçable | v0 non comparable → **10/10** (k=3, 80 598 jetons) | — |

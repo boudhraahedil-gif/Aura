@@ -1,4 +1,4 @@
-"""Serveur MCP du projet : les outils que l'agent peut appeler.
+"""Serveur MCP du projet AURA : les outils que l'agent peut appeler.
 
 Règles :
 - chaque outil a des entrées et une sortie typées (Pydantic) ;
@@ -6,60 +6,117 @@ Règles :
 - les calculs, contrôles et règles métier sont faits ici, par le programme, jamais par le modèle ;
 - chaque outil d'écriture a son niveau (A à D) et sa règle d'approbation dans opencode.json.
 
-Les deux outils ci-dessous sont des exemples à remplacer par ceux du projet.
+L'agent ne calcule rien : il interroge la base par `executer_requete` et cite la requête.
 """
-import csv
+import json
+import secrets
+import sys
+from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel, Field
 
+# Lancé en script (`python outils/serveur.py`), le dossier outils/ est le seul sur sys.path :
+# on ajoute la racine pour que le paquet soit importable quel que soit le lanceur.
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from outils import lecture  # noqa: E402
+
 RACINE = Path(__file__).resolve().parents[1]
-DONNEES = RACINE / "donnees" / "ventes.csv"
+BASE = RACINE / "donnees" / "chinook.sqlite"
 SORTIE = RACINE / "sortie"
+JOURNAL = SORTIE / "requetes.jsonl"
 
 mcp = MCPServer("projet")
 
 
-class Total(BaseModel):
-    produit: str
-    total: int = Field(description="somme des montants, calculée par le programme")
-    lignes: int
-    calcul: str = Field(description="le calcul exact, à citer dans la réponse")
+class Colonne(BaseModel):
+    nom: str
+    type: str | None = None
+    obligatoire: bool | None = None
+    cle_primaire: bool | None = None
 
 
-class Note(BaseModel):
-    fichier: str
-    octets: int
+class CleEtrangere(BaseModel):
+    colonne: str
+    table_cible: str
+    colonne_cible: str
 
 
-def _ventes():
-    with DONNEES.open(encoding="utf-8") as f:
-        return list(csv.DictReader(f))
+class Table(BaseModel):
+    nom: str
+    colonnes: list[Colonne]
+    cles_etrangeres: list[CleEtrangere] = Field(default_factory=list)
+
+
+class Schema(BaseModel):
+    nb_tables: int
+    tables: list[Table]
+    detail: str = ("aperçu : noms des tables et de leurs colonnes ; "
+                   "passer table=\"Nom\" pour les types et les clés étrangères")
+
+
+class Resultat(BaseModel):
+    requete_id: str = Field(description="identifiant de la requête, à citer avec chaque chiffre")
+    but: str
+    colonnes: list[str]
+    lignes: list[list[Any]]
+    nb_lignes: int
+    tronque: bool
+    duree_ms: int
+    lecture_seule: bool = True
 
 
 @mcp.tool()
-def total_par_produit(produit: str) -> Total:
-    """Niveau A (lecture). Somme des ventes d'un produit, avec le calcul détaillé."""
-    ventes = _ventes()
-    connus = sorted({v["produit"] for v in ventes})
-    if produit not in connus:
-        raise ToolError(f"produit inconnu : {produit!r} ; produits connus : {connus}")
-    montants = [int(v["montant"]) for v in ventes if v["produit"] == produit]
-    return Total(produit=produit, total=sum(montants), lignes=len(montants),
-                 calcul=" + ".join(map(str, montants)) + f" = {sum(montants)}")
+def decrire_schema(table: str | None = None) -> Schema:
+    """Niveau A (lecture). Sans argument : noms des tables et de leurs colonnes (aperçu
+    compact). Avec `table` : types, caractère obligatoire, clé primaire et clés étrangères
+    de cette table. L'aperçu évite de consommer le quota du fournisseur en jetons."""
+    tables = lecture.decrire(BASE)
+    if table is None:
+        return Schema(nb_tables=len(tables), tables=[
+            Table(nom=t["nom"], colonnes=[Colonne(nom=c["nom"]) for c in t["colonnes"]])
+            for t in tables])
+    trouvees = [t for t in tables if t["nom"].casefold() == table.casefold()]
+    if not trouvees:
+        raise ToolError(f"table inconnue : {table!r} ; tables : {[t['nom'] for t in tables]}")
+    return Schema(nb_tables=len(trouvees), tables=[Table(**t) for t in trouvees])
 
 
 @mcp.tool()
-def enregistrer_note(nom: str, texte: str) -> Note:
-    """Niveau C (écriture, soumise à approbation). Écrit une note dans sortie/."""
-    SORTIE.mkdir(exist_ok=True)
-    chemin = (SORTIE / nom).resolve()
-    if not chemin.is_relative_to(SORTIE.resolve()) or not nom.endswith((".txt", ".md")):
-        raise ToolError("nom refusé : un fichier .txt ou .md directement dans sortie/")
-    chemin.write_text(texte, encoding="utf-8")
-    return Note(fichier=f"sortie/{nom}", octets=len(texte.encode("utf-8")))
+def executer_requete(sql: str, but: str) -> Resultat:
+    """Niveau A (lecture). Exécute une requête SELECT en lecture seule (trois verrous, 200
+    lignes et 2 s au plus) et renvoie les lignes avec un identifiant de requête."""
+    try:
+        r = lecture.executer(BASE, sql)
+    except lecture.RefusLecture as e:
+        raise ToolError(str(e)) from e
+    identifiant = f"q-{secrets.token_hex(4)}"
+    _journaliser(identifiant, but, sql, r)
+    return Resultat(requete_id=identifiant, but=but, colonnes=r.colonnes, lignes=r.lignes,
+                    nb_lignes=len(r.lignes), tronque=r.tronque, duree_ms=r.duree_ms)
+
+
+def _journaliser(identifiant: str, but: str, sql: str, r: lecture.ResultatLecture) -> None:
+    """Chaque exécution laisse une trace : c'est la preuve de la requête derrière le chiffre."""
+    try:
+        JOURNAL.parent.mkdir(parents=True, exist_ok=True)
+        with JOURNAL.open("a", encoding="utf-8") as f:
+            f.write(json.dumps({
+                "horodatage": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                "requete_id": identifiant,
+                "but": but,
+                "sql": sql,
+                "nb_lignes": len(r.lignes),
+                "tronque": r.tronque,
+                "duree_ms": r.duree_ms,
+            }, ensure_ascii=False) + "\n")
+    except OSError as e:
+        raise ToolError(f"journal des requêtes impossible : {e}") from e
 
 
 if __name__ == "__main__":

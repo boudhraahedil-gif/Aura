@@ -8,7 +8,7 @@ export PATH="$HOME/.local/bin:$HOME/AppData/Roaming/npm:/c/Program Files/nodejs:
 # Sous Windows, sans UTF-8 forcé, LiteLLM plante au démarrage (bannière non encodable en cp1252).
 export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
 set -a; source .env; set +a
-: "${GROQ_API_KEY:?GROQ_API_KEY manquante dans .env}"
+: "${OPENCODE_API_KEY:?OPENCODE_API_KEY manquante dans .env (clé OpenCode Go, lue par litellm.yaml)}"
 : "${OPENCODE_SERVER_PASSWORD:?OPENCODE_SERVER_PASSWORD manquant dans .env}"
 LITELLM_PORT="${LITELLM_PORT:-4000}"; OPENCODE_PORT="${OPENCODE_PORT:-4096}"
 export LITELLM_URL="http://127.0.0.1:${LITELLM_PORT}/v1"

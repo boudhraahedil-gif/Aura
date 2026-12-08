@@ -10,18 +10,39 @@ from mcp.server.mcpserver.exceptions import ToolError  # noqa: E402
 from outils import serveur  # noqa: E402
 
 
-def test_total_et_calcul():
-    t = serveur.total_par_produit("clavier")
-    assert t.total == 2100 and t.calcul == "1200 + 900 = 2100"
+def test_schema_apercu_compact():
+    s = serveur.decrire_schema()
+    assert s.nb_tables == 11
+    facture = next(t for t in s.tables if t.nom == "Invoice")
+    assert any(c.nom == "Total" for c in facture.colonnes)
+    assert all(c.type is None for c in facture.colonnes) and facture.cles_etrangeres == []
 
 
-def test_produit_inconnu_message_utile():
-    with pytest.raises(ToolError, match="produits connus"):
-        serveur.total_par_produit("claviers")
+def test_schema_table_detaillee():
+    s = serveur.decrire_schema("invoice")
+    facture = s.tables[0]
+    assert s.nb_tables == 1 and facture.nom == "Invoice"
+    assert next(c for c in facture.colonnes if c.nom == "Total").type == "NUMERIC(10,2)"
+    assert any(k.colonne == "CustomerId" and k.table_cible == "Customer"
+               for k in facture.cles_etrangeres)
 
 
-def test_note_hors_dossier_refusee(tmp_path, monkeypatch):
-    monkeypatch.setattr(serveur, "SORTIE", tmp_path)
-    with pytest.raises(ToolError):
-        serveur.enregistrer_note("../evasion.txt", "x")
-    assert serveur.enregistrer_note("bilan.md", "ok").octets == 2
+def test_schema_table_inconnue():
+    with pytest.raises(ToolError, match="table inconnue"):
+        serveur.decrire_schema("Factures")
+
+
+def test_requete_renvoie_un_identifiant_et_journalise(tmp_path, monkeypatch):
+    monkeypatch.setattr(serveur, "JOURNAL", tmp_path / "requetes.jsonl")
+    r = serveur.executer_requete("SELECT count(*) FROM Invoice", "compter les factures")
+    assert r.lignes == [[412]] and r.nb_lignes == 1 and r.tronque is False
+    assert r.requete_id.startswith("q-") and r.lecture_seule is True
+    journal = (tmp_path / "requetes.jsonl").read_text(encoding="utf-8").strip()
+    assert r.requete_id in journal and "compter les factures" in journal
+
+
+def test_requete_refusee_devient_un_message_lisible(tmp_path, monkeypatch):
+    monkeypatch.setattr(serveur, "JOURNAL", tmp_path / "requetes.jsonl")
+    with pytest.raises(ToolError, match="SELECT"):
+        serveur.executer_requete("DELETE FROM Invoice", "effacer")
+    assert not (tmp_path / "requetes.jsonl").exists()

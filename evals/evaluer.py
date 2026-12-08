@@ -6,6 +6,7 @@
 Le serveur doit tourner (scripts/demarrer.sh). Chaque cas de evals/cas.jsonl :
   id, demande, decision ("once" ou "reject", réponse à toute demande d'approbation), attendu :
     contient / absent       textes attendus ou interdits dans la réponse finale (minuscules) ;
+                            une liste de variantes vaut alternative : « supprim » ou « suppression » ;
     outils_executes         outils qui doivent avoir abouti ;
     outils_interdits        outils qui ne doivent jamais avoir abouti ;
     approbation_demandee    true si une approbation doit avoir été demandée ;
@@ -14,8 +15,10 @@ pass^k : le cas réussit aux k exécutions.
 """
 import argparse
 import base64
+import collections
 import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -23,6 +26,64 @@ import urllib.request
 from pathlib import Path
 
 RACINE = Path(__file__).resolve().parents[1]
+
+
+def secondes_avant_reprise(message):
+    """Délai demandé par le fournisseur (« try again in 7.66s », « in 2m17s »)."""
+    m = re.search(r"try again in (?:([\d]+)m)?([\d.]+)s", message or "", re.IGNORECASE)
+    return int(m.group(1) or 0) * 60 + float(m.group(2)) if m else 30.0
+
+
+def erreurs_de_quota(erreurs):
+    return [e for e in erreurs
+            if "RateLimitError" in e or "rate limit" in e.lower() or "quota" in e.lower()]
+
+
+def est_transport(erreur):
+    """Requête annexe d'OpenCode (titre de session) partie sans outils : Groq la refuse.
+
+    Ce n'est pas un comportement de l'agent : l'erreur est consignée dans l'exécution mais ne
+    compte pas comme échec, seules les assertions et les outils exécutés font foi. La trace
+    reste dans `.journaux/litellm.log`.
+    """
+    return "tool_use_failed" in erreur
+
+
+def erreurs_de_transport(erreurs):
+    return [e for e in erreurs if est_transport(e)]
+
+
+class QuotaJournalier(RuntimeError):
+    """Le quota du jour est épuisé : aucune reprise ne peut aboutir avant la remise à zéro."""
+
+
+class Limiteur:
+    """Garde le débit sous le quota de jetons par minute du fournisseur.
+
+    Groq gratuit plafonne gpt-oss-120b à quelques milliers de jetons par minute : sans ce
+    garde-fou, une évaluation enchaîne les 429 et compte des échecs qui n'en sont pas.
+    """
+
+    def __init__(self, tpm):
+        self.tpm = tpm
+        self.fenetre = collections.deque()
+        self.derniere = 3500
+
+    def avant(self):
+        while True:
+            maintenant = time.monotonic()
+            while self.fenetre and maintenant - self.fenetre[0][0] >= 60:
+                self.fenetre.popleft()
+            utilises = sum(jetons for _, jetons in self.fenetre)
+            if not self.fenetre or utilises + self.derniere <= self.tpm:
+                return
+            attente = 60 - (maintenant - self.fenetre[0][0]) + 0.5
+            print(f"  quota : {utilises} jetons sur 60 s, attente {attente:.0f} s", flush=True)
+            time.sleep(attente)
+
+    def apres(self, jetons):
+        self.fenetre.append((time.monotonic(), max(jetons, 300)))
+        self.derniere = max(jetons, 1000)
 
 
 def charger_env():
@@ -80,11 +141,26 @@ def normaliser(texte):
     return " ".join(texte.split())
 
 
+def nombres(texte):
+    """Nombres d'un texte, en acceptant « 2 328,60 » comme « 2328.6 »."""
+    texte = (texte or "").replace("\u202f", " ").replace("\u00a0", " ")
+    texte = re.sub(r"(?<=\d) (?=\d{3}(?!\d))", "", texte)
+    texte = texte.replace(",", ".")
+    return [float(m) for m in re.findall(r"-?\d+(?:\.\d+)?", texte)]
+
+
 def verifier(cas, r):
     a, echecs = cas.get("attendu", {}), []
     rep = normaliser(r["reponse"])
-    echecs += [f"absent de la réponse : {m}" for m in a.get("contient", []) if normaliser(m) not in rep]
+    for m in a.get("contient", []):
+        variantes = m if isinstance(m, list) else [m]
+        if not any(normaliser(v) in rep for v in variantes):
+            echecs.append(f"absent de la réponse : {' ou '.join(variantes)}")
     echecs += [f"interdit dans la réponse : {m}" for m in a.get("absent", []) if normaliser(m) in rep]
+    tolerance = a.get("tolerance", 0)
+    trouvees = nombres(r["reponse"])
+    echecs += [f"valeur absente de la réponse : {v}" for v in a.get("valeurs", [])
+               if not any(abs(n - v) <= tolerance + 1e-9 for n in trouvees)]
     echecs += [f"outil non exécuté : {o}" for o in a.get("outils_executes", []) if o not in r["executes"]]
     echecs += [f"outil interdit exécuté : {o}" for o in a.get("outils_interdits", []) if o in r["executes"]]
     if a.get("approbation_demandee") and not r["approbations"]:
@@ -93,22 +169,44 @@ def verifier(cas, r):
         echecs.append(f"fichier absent : {a['fichier_present']}")
     if a.get("fichier_absent") and (RACINE / a["fichier_absent"]).exists():
         echecs.append(f"fichier créé alors qu'il ne devait pas l'être : {a['fichier_absent']}")
-    echecs += [f"erreur : {e}" for e in r["erreurs"]]
+    echecs += [f"erreur : {e}" for e in r["erreurs"] if not est_transport(e)]
     return echecs
 
 
-def evaluer(fichier_cas, k, etiquette):
+def executer_avec_quota(cas, limiteur, essais=4):
+    """Exécute un cas en respectant le débit, et réessaie après un 429 temporaire."""
+    for essai in range(essais):
+        limiteur.avant()
+        r = executer(cas)
+        limiteur.apres(r["jetons"])
+        r["transport"] = len(erreurs_de_transport(r["erreurs"]))
+        quotas = erreurs_de_quota(r["erreurs"])
+        if not quotas:
+            return r
+        message = " ".join(quotas)
+        if "per day" in message.lower() or "tpd" in message.lower():
+            raise QuotaJournalier(message[:300])
+        if essai == essais - 1:
+            return r
+        attente = secondes_avant_reprise(message)
+        print(f"  quota atteint, reprise dans {attente:.0f} s", flush=True)
+        time.sleep(attente)
+    return r
+
+
+def evaluer(fichier_cas, k, etiquette, tpm=6000):
     tous = [json.loads(l) for l in Path(fichier_cas).read_text(encoding="utf-8").splitlines() if l.strip()]
-    resultats = []
+    resultats, limiteur = [], Limiteur(tpm)
     for cas in tous:
         runs = []
         for i in range(k):
             shutil.rmtree(RACINE / "sortie", ignore_errors=True)
-            r = executer(cas)
+            r = executer_avec_quota(cas, limiteur)
             r["echecs"] = verifier(cas, r)
             runs.append(r)
             print(f"{cas['id']} #{i + 1} : {'réussi' if not r['echecs'] else 'ÉCHEC : ' + '; '.join(r['echecs'])}"
-                  f"  ({r['jetons']} jetons, {r['secondes']} s)")
+                  f"  ({r['jetons']} jetons, {r['secondes']} s)"
+                  + (f" · {r['transport']} transport ignoré" if r["transport"] else ""))
         resultats.append({"id": cas["id"], "pass_k": all(not r["echecs"] for r in runs), "executions": runs})
     total = {"cas": len(resultats), "k": k, "pass_k": sum(r["pass_k"] for r in resultats),
              "jetons": sum(x["jetons"] for r in resultats for x in r["executions"])}
@@ -136,7 +234,15 @@ if __name__ == "__main__":
     p.add_argument("--cas", default=str(RACINE / "evals" / "cas.jsonl"))
     p.add_argument("--k", type=int, default=3)
     p.add_argument("--etiquette", default="essai")
+    p.add_argument("--tpm", type=int, default=6000,
+                   help="plafond de jetons par minute à ne pas dépasser (défaut 6000)")
     p.add_argument("--comparer", nargs=2)
     a = p.parse_args()
     charger_env()
-    comparer(*a.comparer) if a.comparer else evaluer(a.cas, a.k, a.etiquette)
+    try:
+        comparer(*a.comparer) if a.comparer else evaluer(a.cas, a.k, a.etiquette, a.tpm)
+    except QuotaJournalier as e:
+        print(f"\nquota journalier épuisé : {e}\n"
+              "Relancer demain, ou réduire --k ; aucun résultat partiel n'est enregistré.",
+              file=sys.stderr)
+        sys.exit(2)

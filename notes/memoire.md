@@ -26,7 +26,7 @@ dépôt ou un cas va dans la mémoire longue (Hindsight), pas ici.
 ## Intégration des composants (17/11/2026)
 
 - Réseau entièrement local : LiteLLM sur `127.0.0.1:4000`, serveur OpenCode sur `127.0.0.1:4096`, MCP en stdio (aucune exposition externe).
-- `litellm.yaml` expose deux alias : `principal` → `groq/openai/gpt-oss-120b`, `rapide` → `groq/openai/gpt-oss-20b` ; `drop_params: true`, `num_retries: 2`. L'agent ne connaît que les alias, le changement de fournisseur se fait dans ce fichier (source : `litellm.yaml`).
+- `litellm.yaml` expose deux alias : `principal` → `openai/deepseek-v4.1-flash`, `rapide` → `openai/mimo-v2.6-flash`, tous deux sur `https://opencode.ai/inference/go/v1` (offre OpenCode Go, en-tête `x-opencode-session` obligatoire, clé `OPENCODE_API_KEY`) ; `drop_params: true`, `num_retries: 2`. L'agent ne connaît que les alias, le changement de fournisseur se fait dans ce fichier (source : `litellm.yaml`).
 - `general_settings.master_key` lit `LITELLM_KEY` : vérifié, `/v1/models` renvoie **401 sans en-tête** `Authorization` et la liste `principal`/`rapide` avec (source : appels curl).
 - `opencode.json` est **conforme au schéma officiel** `https://opencode.ai/config.json` (validation par `jsonschema`, pas de relecture à l'œil) ; `opencode models` liste bien `projet/principal` et `projet/rapide`.
 - Trajet complet vérifié le 24/11/2026 avec une vraie clé : `POST /v1/chat/completions` sur LiteLLM → 200, `opencode run` (`--standalone` et `--server`) → réponse, et outil MCP `total_par_produit` exécuté pour « clavier » → 2100 avec le calcul `1200 + 900`.

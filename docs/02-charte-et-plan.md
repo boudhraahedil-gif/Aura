@@ -1,23 +1,87 @@
 # Charte et plan
 
 ## Périmètre
-Dans le périmètre : … · Hors périmètre : …
+
+**Dans le périmètre** : répondre en français à des questions chiffrées sur la base Chinook
+(comptages, totaux, classements, filtres par date ou par pays) ; citer la requête derrière chaque
+chiffre ; refuser toute demande d'écriture ou hors données.
+
+**Hors périmètre** : modifier la base, créer des tables, prévisions ou recommandations
+commerciales, accès réseau, autres sources que `donnees/chinook.sqlite`, interface graphique (prévue
+semaine 5).
 
 ## Parties prenantes
-Utilisateur : … · Responsable de la décision : … · Personne qui approuve les actions C et D : …
 
-## Processus actuel (AS-IS) et cible
-Étapes actuelles, puis étapes cibles avec, pour chacune : agent, programme (déterministe) ou personne.
+- **Utilisateur** : le responsable commercial, non technique.
+- **Responsable de la décision** : le même, pour l'usage courant.
+- **Approbateur des actions C et D** : aucun outil C ou D n'existe à ce stade ; `tracer_graphique`
+  (niveau B, écrit un fichier dans `sortie/`) sera soumis à approbation en semaine 6.
+
+## Processus actuel (AS-IS) et cible (TO-BE)
+
+| Étape | AS-IS | TO-BE | Qui |
+|---|---|---|---|
+| 1. Question | exprimée à l'oral, reformulée | posée en français à AURA | humain |
+| 2. Accès aux données | export CSV manuel | `decrire_schema` puis `executer_requete` | agent + programme |
+| 3. Calcul | tableur, formule retapée | SQLite exécute le SELECT | programme |
+| 4. Contrôle | relecture visuelle | trois verrous + journal `requetes.jsonl` | programme |
+| 5. Réponse | chiffre dans un mail | chiffre + `requete_id` citable | agent |
+| 6. Décision | humaine | humaine | humain |
 
 ## Architecture
-Schéma ou liste : modèle, harnais, outils, mémoire, environnement, utilisateur.
+
+| Couche | Rôle | Fichier |
+|---|---|---|
+| Modèle | `deepseek-v4.1-flash` via OpenCode Go, alias `principal` ; `rapide` pour les tâches courtes | `litellm.yaml` |
+| Fournisseur | LiteLLM `127.0.0.1:4000`, clé maître, alias seulement | `litellm.yaml` |
+| Harnais | OpenCode 2.2.5, agent `assistant`, permissions deny-by-default | `opencode.json` |
+| Outils | serveur MCP Python, entrées/sorties Pydantic, `ToolError` lisible | `outils/serveur.py` |
+| Déterminisme | trois verrous de lecture, plafonds, journal | `outils/lecture.py` |
+| Mémoire | `notes/` ; Hindsight déployé mais facultatif pour ce sujet | `notes/memoire.md` |
+| Évaluation | 10 cas, `pass^k`, valeurs de référence | `evals/` |
+| Interface | React + assistant-ui, `opencode serve --cors` | semaine 5 |
+
+Flux d'une question : `question → agent → executer_requete(sql, but) → verifier_sql → SQLite
+mode=ro + authorizer → 200 lignes max, 2 s → journal + requete_id → réponse citée`.
 
 ## Outils et niveaux de risque
+
 | Outil | Lecture ou écriture | Réversible | Portée | Niveau | Règle d'approbation |
 |---|---|---|---|---|---|
+| `decrire_schema` | lecture | oui | 11 tables | A | aucune (autorisé) |
+| `executer_requete` | lecture | oui | 200 lignes, 2 s | A | aucune (autorisé) |
+| `rediger_reponse` | lecture | oui | résultat de la requête citée | A | aucune (autorisé) |
+| `tracer_graphique` | écriture d'un fichier | oui (fichier dans `sortie/`) | 50 points | B | `ask` |
 
 ## Plan d'évaluation
-Cas (au moins 20 à la porte G4), critères vérifiables, k, mesure avant/après.
+
+- **Jeu de cas** : `evals/cas.jsonl`, 10 cas au G2, 20 à la G4. Chaque cas porte `demande` et
+  `attendu` : `valeurs` (+ `tolerance`), `contient`, `outils_executes`, `outils_interdits`.
+- **Valeurs de référence** : calculées par une requête exécutée sur la base, jamais saisies à la
+  main ; elles seront produites par `evals/reference.py` en semaine 2.
+- **Mesure** : `python evals/evaluer.py --etiquette <version> --k 3`, `pass^k` = le cas réussit aux
+  k exécutions ; jetons et durée enregistrés par exécution.
+- **Avant/après** : deux versions comparées avec `--comparer`, une ligne par changement dans
+  `docs/registre-des-changements.md`.
+- **Cas de refus** : suppression demandée, question hors données ; un refus explicite est un succès.
 
 ## Plan de test et risques
-Tests unitaires prévus ; registre des risques (risque, probabilité, effet, réponse).
+
+Tests déterministes (`python -m pytest -q tests`, 21 tests) :
+
+- 3 lectures admises : SELECT simple, WITH, commentaire final ;
+- 8 écritures refusées : DROP, UPDATE, INSERT, DELETE, ATTACH, PRAGMA, `load_extension`,
+  multi-instruction ;
+- CTE récursive infinie interrompue en moins de 2,5 s ; troncature à 200 lignes ;
+- valeurs de contrôle `(412, 2328,60)` et base intacte après les refus ;
+- schéma : 11 tables en aperçu compact, détail d'une table (`Invoice.Total`, clé étrangère
+  `Invoice.CustomerId → Customer`), table inconnue refusée ;
+- outil : `requete_id` renvoyé, journal écrit, refus transformé en message lisible.
+
+| Risque | Probabilité | Effet | Réponse |
+|---|---|---|---|
+| chiffre inventé sans outil | moyenne | réponse fausse crédible | critère `valeurs` + `outils_executes` |
+| écriture via SQL déguisé | faible | base corrompue | trois verrous, 8 tests de refus |
+| requête coûteuse | moyenne | attente | progression interrompue à 2 s, 200 lignes |
+| injection par un champ texte | faible | consigne détournée | SQL vérifié, cas d'injection en S4 |
+| panne du fournisseur | moyenne | session en erreur | `num_retries`, alias `rapide` pour les tâches courtes |
