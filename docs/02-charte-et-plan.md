@@ -55,10 +55,11 @@ mode=ro + authorizer → 200 lignes max, 2 s → journal + requete_id → répon
 
 ## Plan d'évaluation
 
-- **Jeu de cas** : `evals/cas.jsonl`, 10 cas au G2, 20 à la G4. Chaque cas porte `demande` et
-  `attendu` : `valeurs` (+ `tolerance`), `contient`, `outils_executes`, `outils_interdits`.
-- **Valeurs de référence** : calculées par une requête exécutée sur la base, jamais saisies à la
-  main ; elles seront produites par `evals/reference.py` en semaine 2.
+- **Jeu de cas** : `evals/cas.jsonl`, 20 cas G4. Chaque cas porte `demande` et `attendu` :
+  `valeurs` (+ `tolerance`), `contient`, `citation_requise`, `outils_executes`,
+  `outils_interdits`.
+- **Valeurs de référence** : recalculées sans modèle par `evals/reference.py` depuis la base en
+  lecture seule ; les tests vérifient les valeurs enregistrées dans le jeu de cas.
 - **Mesure** : `python evals/evaluer.py --etiquette <version> --k 3`, `pass^k` = le cas réussit aux
   k exécutions ; jetons et durée enregistrés par exécution.
 - **Avant/après** : deux versions comparées avec `--comparer`, une ligne par changement dans

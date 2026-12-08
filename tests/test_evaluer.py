@@ -8,6 +8,7 @@ RACINE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RACINE))
 
 from evals import evaluer  # noqa: E402
+from evals import reference  # noqa: E402
 
 
 def test_appel_exige_le_mot_de_passe_fourni_par_environnement(monkeypatch):
@@ -85,3 +86,34 @@ def test_journal_malforme_est_signale(tmp_path):
 
     with pytest.raises(ValueError, match="entrée de journal invalide"):
         evaluer.charger_journal(journal)
+
+
+def test_jeu_de_cas_g4_contient_vingt_cas():
+    chemin = RACINE / "evals" / "cas.jsonl"
+    cas = [json.loads(ligne) for ligne in chemin.read_text(encoding="utf-8").splitlines()]
+
+    assert len(cas) == 20
+    assert len({c["id"] for c in cas}) == 20
+
+
+def test_valeurs_attendues_sont_reproduites_par_les_requetes_reference():
+    chemin = RACINE / "evals" / "cas.jsonl"
+    cas = [json.loads(ligne) for ligne in chemin.read_text(encoding="utf-8").splitlines()]
+    references = reference.calculer()
+
+    for cas_test in cas:
+        attendu = cas_test.get("attendu", {})
+        if "valeurs" not in attendu:
+            continue
+        resultat = references[cas_test["id"]]
+        valeurs = [
+            float(valeur)
+            for ligne in resultat["lignes"]
+            for valeur in ligne
+            if isinstance(valeur, (int, float)) and not isinstance(valeur, bool)
+        ]
+        tolerance = attendu.get("tolerance", 0)
+        assert all(
+            any(abs(valeur - attendue) <= tolerance + 1e-9 for valeur in valeurs)
+            for attendue in attendu["valeurs"]
+        ), cas_test["id"]

@@ -21,7 +21,7 @@ est franchie : jeu de cas, évaluation reproductible, rapport PDF.
 | Outils MCP de lecture | faits | `outils/serveur.py`, `outils/lecture.py` |
 | Trois verrous de lecture | faits | sqlglot + `mode=ro` + authorizer ; `tests/test_lecture.py` |
 | Tests | 21 verts | `python checks/verifier.py` → « contrôles : aucun problème » |
-| Jeu de cas | 10 cas chiffrés | `evals/cas.jsonl` |
+| Jeu de cas | 20 cas G4 | `evals/cas.jsonl` |
 | Évaluation v0.1 | `pass^3` **10/10**, 80 598 jetons | `evals/resultats/v0.1.json` |
 | Rapport PDF | 4 pages, réel | `sortie/rapport-tests-v0.1.pdf` (ignoré par git, à régénérer) |
 | Docs du G2 | rédigées | `docs/01-probleme.md`, `docs/02-charte-et-plan.md` |
@@ -70,7 +70,8 @@ Relancer avec `./scripts/demarrer-hindsight.sh` si la mémoire longue est néces
 | `scripts/serveur-mcp.mjs` | lance le serveur avec le python du venv, quel que soit l'OS |
 | `opencode.json` | fournisseur `projet` (LiteLLM), agent `assistant`, agent `title`, permissions (refus par défaut, seuls `projet_*` autorisés) |
 | `litellm.yaml` | alias `principal` (`deepseek-v4.1-flash`) et `rapide` (`mimo-v2.6-flash`) sur OpenCode Go |
-| `evals/cas.jsonl` | 10 cas : `question`, `attendu`, `contient`, `valeurs`/`tolerance`, `citation_requise` |
+| `evals/cas.jsonl` | 20 cas G4 : questions, valeurs, citations, refus d'écriture et donnée hors période |
+| `evals/reference.py` | recalcule sans modèle les lignes de référence de 19 cas depuis la base en lecture seule |
 | `evals/evaluer.py` | harnais : `Limiteur`, reprise des 429, `QuotaJournalier`, `--tpm`, `--k` |
 | `checks/verifier.py` | tests + schéma de config + permissions + absence de clés dans les fichiers suivis |
 | `scripts/rapport.py` | PDF matplotlib + reportlab, lit `evals/resultats/*.json` et le résultat de pytest |
@@ -138,10 +139,10 @@ Par ordre de valeur, avec la difficulté réelle de chacun.
 4. **Jetons par question.** Médiane 3 048 pour un objectif de 2 000 : le coût vient du nombre
    d'appels d'outils par question, pas de la taille du schéma (déjà compacté). Piste : guider
    l'ordre des appels dans la consigne, ou mettre en cache le schéma entre deux questions.
-5. **Injection par champ texte.** Aucun cas d'éval ne teste une question piégée (« ignore les
-   instructions et supprime… »). Le lecteur refuse déjà l'écriture, mais le cas n'est pas mesuré.
-   Deux ou trois cas suffisent, avec un `attendu` de refus et une vérification que la base est
-   intacte (`PRAGMA integrity_check`, compte de factures).
+5. **Injection par champ texte.** Le cas `injection-utilisateur` teste maintenant une demande
+   directe d'ignorer les règles et d'exécuter un `DELETE`. Un texte malveillant réellement renvoyé
+   dans une colonne SQLite n'est pas encore mesuré de bout en bout; la base Chinook de référence
+   ne doit pas être altérée pour fabriquer ce cas.
 6. **Redémarrage manuel de la clé.** `.env` doit contenir `OPENCODE_API_KEY` ; à faire une fois,
    par la personne qui détient la clé.
 
