@@ -12,6 +12,7 @@ import json
 import re
 import secrets
 import sys
+from collections import OrderedDict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -35,6 +36,8 @@ SORTIE = RACINE / "sortie"
 JOURNAL = SORTIE / "requetes.jsonl"
 HINDSIGHT_URL = "http://127.0.0.1:8888"
 HINDSIGHT_BANK = "aura"
+MAX_RESULTATS_CACHES = 200
+RESULTATS_CACHES: OrderedDict[str, list[list[Any]]] = OrderedDict()
 
 mcp = MCPServer("projet")
 
@@ -74,6 +77,16 @@ class Resultat(BaseModel):
     tronque: bool
     duree_ms: int
     lecture_seule: bool = True
+
+
+class ValeurCitee(BaseModel):
+    valeur: float = Field(allow_inf_nan=False)
+    requete_id: str = Field(pattern=r"^q-[0-9a-f]{8}$")
+
+
+class Reponse(BaseModel):
+    texte: str
+    valeurs: list[ValeurCitee]
 
 
 class Note(BaseModel):
@@ -123,8 +136,48 @@ def executer_requete(sql: str, but: str) -> Resultat:
         raise ToolError(str(e)) from e
     identifiant = f"q-{secrets.token_hex(4)}"
     _journaliser(identifiant, but, sql, r)
+    RESULTATS_CACHES[identifiant] = r.lignes
+    RESULTATS_CACHES.move_to_end(identifiant)
+    while len(RESULTATS_CACHES) > MAX_RESULTATS_CACHES:
+        RESULTATS_CACHES.popitem(last=False)
     return Resultat(requete_id=identifiant, but=but, colonnes=r.colonnes, lignes=r.lignes,
                     nb_lignes=len(r.lignes), tronque=r.tronque, duree_ms=r.duree_ms)
+
+
+@mcp.tool()
+def rediger_reponse(texte: str, valeurs: list[ValeurCitee]) -> Reponse:
+    """Niveau A (lecture). Vérifie les valeurs chiffrées contre le résultat cité, tolérance 0,01."""
+    if not texte.strip():
+        raise ToolError("réponse refusée : le texte ne peut pas être vide")
+
+    valeurs_validees = []
+    for valeur in valeurs:
+        if valeur.requete_id not in texte:
+            raise ToolError(f"identifiant de requête absent du texte : {valeur.requete_id}")
+        lignes = RESULTATS_CACHES.get(valeur.requete_id)
+        if lignes is None:
+            raise ToolError(f"résultat de requête absent ou expiré : {valeur.requete_id}")
+        disponibles = [
+            float(cellule) for ligne in lignes for cellule in ligne
+            if isinstance(cellule, (int, float)) and not isinstance(cellule, bool)
+        ]
+        if not any(abs(disponible - valeur.valeur) <= 0.01 for disponible in disponibles):
+            raise ToolError(
+                f"valeur {valeur.valeur} absente de {valeur.requete_id}; "
+                f"valeurs disponibles : {disponibles}"
+            )
+        valeurs_validees.append(valeur.valeur)
+
+    nombres_texte = _nombres_texte(texte)
+    for nombre in nombres_texte:
+        if nombre.is_integer() and 1900 <= nombre <= 2099:
+            continue
+        if not any(abs(nombre - validee) <= 0.01 for validee in valeurs_validees):
+            raise ToolError(f"valeur non justifiée dans le texte : {nombre}")
+    for validee in valeurs_validees:
+        if not any(abs(nombre - validee) <= 0.01 for nombre in nombres_texte):
+            raise ToolError(f"valeur validée absente du texte : {validee}")
+    return Reponse(texte=texte, valeurs=valeurs)
 
 
 @mcp.tool()
@@ -223,6 +276,13 @@ def _requete_hindsight(methode: str, chemin: str, contenu: dict) -> dict:
     if not isinstance(resultat, dict):
         raise ToolError("réponse Hindsight invalide : objet JSON attendu")
     return resultat
+
+
+def _nombres_texte(texte: str) -> list[float]:
+    texte = re.sub(r"\bq-[0-9a-f]{8}\b", " ", texte, flags=re.IGNORECASE)
+    texte = texte.replace("\u202f", " ").replace("\u00a0", " ")
+    texte = re.sub(r"(?<=\d) (?=\d{3}(?!\d))", "", texte).replace(",", ".")
+    return [float(nombre) for nombre in re.findall(r"-?\d+(?:\.\d+)?", texte)]
 
 
 def _journaliser(identifiant: str, but: str, sql: str, r: lecture.ResultatLecture) -> None:

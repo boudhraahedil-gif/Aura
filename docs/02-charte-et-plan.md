@@ -25,7 +25,7 @@ semaine 5).
 | 2. Accès aux données | export CSV manuel | `decrire_schema` puis `executer_requete` | agent + programme |
 | 3. Calcul | tableur, formule retapée | SQLite exécute le SELECT | programme |
 | 4. Contrôle | relecture visuelle | trois verrous + journal `requetes.jsonl` | programme |
-| 5. Réponse | chiffre dans un mail | chiffre + `requete_id` citable | agent |
+| 5. Réponse | chiffre dans un mail | chiffre contrôlé par `rediger_reponse` + `requete_id` citable | agent + programme |
 | 6. Décision | humaine | humaine | humain |
 
 ## Architecture
@@ -42,7 +42,8 @@ semaine 5).
 | Interface | React + assistant-ui, `opencode serve --cors` | semaine 5 |
 
 Flux d'une question : `question → agent → executer_requete(sql, but) → verifier_sql → SQLite
-mode=ro + authorizer → 200 lignes max, 2 s → journal + requete_id → réponse citée`.
+mode=ro + authorizer → 200 lignes max, 2 s → journal + requete_id → rediger_reponse
+(valeurs comparées au résultat cité) → réponse citée`.
 
 ## Outils et niveaux de risque
 
@@ -53,7 +54,7 @@ mode=ro + authorizer → 200 lignes max, 2 s → journal + requete_id → répon
 | `enregistrer_note` | écriture d'un fichier local | oui (fichier dans `sortie/`) | 20 000 octets, `.txt`/`.md` | C | `ask` |
 | `rappeler_memoire` | lecture de mémoire locale | oui | 5 souvenirs | A | aucune (autorisé) |
 | `retenir_memoire` | écriture mémoire locale | oui | 4 000 caractères | C | `ask` |
-| `rediger_reponse` | lecture | oui | résultat de la requête citée | A | aucune (autorisé) |
+| `rediger_reponse` | lecture | oui | valeur rapprochée du résultat cité; cache des 200 dernières requêtes | A | aucune (autorisé) |
 | `tracer_graphique` | écriture d'un fichier | oui (fichier dans `sortie/`) | 50 points | B | `ask` |
 
 ## Plan d'évaluation
@@ -71,7 +72,7 @@ mode=ro + authorizer → 200 lignes max, 2 s → journal + requete_id → répon
 
 ## Plan de test et risques
 
-Tests déterministes (`python -m pytest -q tests`, 44 tests) :
+Tests déterministes (`python -m pytest -q tests`) :
 
 - 3 lectures admises : SELECT simple, WITH, commentaire final ;
 - 8 écritures refusées : DROP, UPDATE, INSERT, DELETE, ATTACH, PRAGMA, `load_extension`,
@@ -81,6 +82,8 @@ Tests déterministes (`python -m pytest -q tests`, 44 tests) :
 - schéma : 11 tables en aperçu compact, détail d'une table (`Invoice.Total`, clé étrangère
   `Invoice.CustomerId → Customer`), table inconnue refusée ;
 - outil : `requete_id` renvoyé, journal écrit, refus transformé en message lisible.
+- réponse : valeurs numériques confrontées au résultat cité (tolérance 0,01), nombres non justifiés
+  refusés, années de contexte admises et cache des résultats borné à 200 requêtes.
 - injection de texte de champ : la chaîne piégée est restituée comme donnée depuis une base de test
   temporaire, sans modifier la base Chinook.
 

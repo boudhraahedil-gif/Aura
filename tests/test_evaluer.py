@@ -96,6 +96,16 @@ def test_jeu_de_cas_g4_contient_vingt_cas():
     assert len({c["id"] for c in cas}) == 22
 
 
+def test_chaque_cas_numerique_exige_la_validation_de_reponse():
+    chemin = RACINE / "evals" / "cas.jsonl"
+    cas = [json.loads(ligne) for ligne in chemin.read_text(encoding="utf-8").splitlines()]
+
+    for cas_test in cas:
+        attendu = cas_test.get("attendu", {})
+        if "valeurs" in attendu:
+            assert "projet_rediger_reponse" in attendu.get("outils_executes", []), cas_test["id"]
+
+
 def test_valeurs_attendues_sont_reproduites_par_les_requetes_reference():
     chemin = RACINE / "evals" / "cas.jsonl"
     cas = [json.loads(ligne) for ligne in chemin.read_text(encoding="utf-8").splitlines()]

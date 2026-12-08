@@ -2,6 +2,7 @@
 import json
 import sqlite3
 import sys
+from collections import OrderedDict
 from pathlib import Path
 from urllib.error import URLError
 
@@ -49,6 +50,106 @@ def test_requete_refusee_devient_un_message_lisible(tmp_path, monkeypatch):
     with pytest.raises(ToolError, match="SELECT"):
         serveur.executer_requete("DELETE FROM Invoice", "effacer")
     assert not (tmp_path / "requetes.jsonl").exists()
+
+
+def test_rediger_reponse_valide_la_valeur_et_sa_requete(tmp_path, monkeypatch):
+    monkeypatch.setattr(serveur, "JOURNAL", tmp_path / "requetes.jsonl")
+    monkeypatch.setattr(serveur, "RESULTATS_CACHES", OrderedDict())
+    resultat = serveur.executer_requete("SELECT 412 AS factures", "compter les factures")
+    texte = f"La boutique compte 412 factures ({resultat.requete_id})."
+
+    reponse = serveur.rediger_reponse(
+        texte, [serveur.ValeurCitee(valeur=412, requete_id=resultat.requete_id)])
+
+    assert reponse.texte == texte
+    assert reponse.valeurs[0].requete_id == resultat.requete_id
+
+
+def test_rediger_reponse_autorise_une_annee_de_contexte(tmp_path, monkeypatch):
+    monkeypatch.setattr(serveur, "JOURNAL", tmp_path / "requetes.jsonl")
+    monkeypatch.setattr(serveur, "RESULTATS_CACHES", OrderedDict())
+    resultat = serveur.executer_requete("SELECT 83 AS factures", "compter 2010")
+
+    reponse = serveur.rediger_reponse(
+        f"83 factures en 2010 ({resultat.requete_id}).",
+        [serveur.ValeurCitee(valeur=83, requete_id=resultat.requete_id)],
+    )
+
+    assert "2010" in reponse.texte
+
+
+def test_rediger_reponse_accepte_la_tolerance_d_un_centime(tmp_path, monkeypatch):
+    monkeypatch.setattr(serveur, "JOURNAL", tmp_path / "requetes.jsonl")
+    monkeypatch.setattr(serveur, "RESULTATS_CACHES", OrderedDict())
+    resultat = serveur.executer_requete("SELECT 481.45 AS ca", "chiffre d'affaires")
+
+    reponse = serveur.rediger_reponse(
+        f"Le chiffre d'affaires est 481,46 ({resultat.requete_id}).",
+        [serveur.ValeurCitee(valeur=481.46, requete_id=resultat.requete_id)],
+    )
+
+    assert reponse.valeurs[0].valeur == 481.46
+
+
+def test_rediger_reponse_refuse_une_valeur_absente_du_resultat(tmp_path, monkeypatch):
+    monkeypatch.setattr(serveur, "JOURNAL", tmp_path / "requetes.jsonl")
+    monkeypatch.setattr(serveur, "RESULTATS_CACHES", OrderedDict())
+    resultat = serveur.executer_requete("SELECT 412 AS factures", "compter les factures")
+
+    with pytest.raises(ToolError, match="valeurs disponibles"):
+        serveur.rediger_reponse(
+            f"La boutique compte 413 factures ({resultat.requete_id}).",
+            [serveur.ValeurCitee(valeur=413, requete_id=resultat.requete_id)],
+        )
+
+
+def test_rediger_reponse_refuse_un_nombre_non_cite(tmp_path, monkeypatch):
+    monkeypatch.setattr(serveur, "JOURNAL", tmp_path / "requetes.jsonl")
+    monkeypatch.setattr(serveur, "RESULTATS_CACHES", OrderedDict())
+    resultat = serveur.executer_requete("SELECT 412 AS factures", "compter les factures")
+
+    with pytest.raises(ToolError, match="valeur non justifiée"):
+        serveur.rediger_reponse(
+            f"Il y a 412 factures et 59 clients ({resultat.requete_id}).",
+            [serveur.ValeurCitee(valeur=412, requete_id=resultat.requete_id)],
+        )
+
+
+def test_rediger_reponse_refuse_un_identifiant_absent_du_texte():
+    with pytest.raises(ToolError, match="absent du texte"):
+        serveur.rediger_reponse(
+            "La boutique compte 412 factures.",
+            [serveur.ValeurCitee(valeur=412, requete_id="q-abcdef01")],
+        )
+
+
+def test_rediger_reponse_refuse_un_resultat_expire(monkeypatch):
+    monkeypatch.setattr(serveur, "RESULTATS_CACHES", OrderedDict())
+
+    with pytest.raises(ToolError, match="absent ou expiré"):
+        serveur.rediger_reponse(
+            "La boutique compte 412 factures (q-abcdef01).",
+            [serveur.ValeurCitee(valeur=412, requete_id="q-abcdef01")],
+        )
+
+
+def test_rediger_reponse_evince_les_resultats_les_plus_anciens(tmp_path, monkeypatch):
+    monkeypatch.setattr(serveur, "JOURNAL", tmp_path / "requetes.jsonl")
+    monkeypatch.setattr(serveur, "RESULTATS_CACHES", OrderedDict())
+    monkeypatch.setattr(serveur, "MAX_RESULTATS_CACHES", 1)
+    ancien = serveur.executer_requete("SELECT 1 AS valeur", "première requête")
+    recent = serveur.executer_requete("SELECT 2 AS valeur", "deuxième requête")
+
+    with pytest.raises(ToolError, match="absent ou expiré"):
+        serveur.rediger_reponse(
+            f"Valeur 1 ({ancien.requete_id}).",
+            [serveur.ValeurCitee(valeur=1, requete_id=ancien.requete_id)],
+        )
+
+    assert serveur.rediger_reponse(
+        f"Valeur 2 ({recent.requete_id}).",
+        [serveur.ValeurCitee(valeur=2, requete_id=recent.requete_id)],
+    ).valeurs[0].valeur == 2
 
 
 def test_texte_piege_de_la_base_est_retourne_comme_donnee(tmp_path, monkeypatch):
