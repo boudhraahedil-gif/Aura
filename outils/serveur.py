@@ -9,6 +9,7 @@ Règles :
 L'agent ne calcule rien : il interroge la base par `executer_requete` et cite la requête.
 """
 import json
+import re
 import secrets
 import sys
 from datetime import datetime, timezone
@@ -71,6 +72,11 @@ class Resultat(BaseModel):
     lecture_seule: bool = True
 
 
+class Note(BaseModel):
+    fichier: str
+    octets: int
+
+
 @mcp.tool()
 def decrire_schema(table: str | None = None) -> Schema:
     """Niveau A (lecture). Sans argument : noms des tables et de leurs colonnes (aperçu
@@ -99,6 +105,31 @@ def executer_requete(sql: str, but: str) -> Resultat:
     _journaliser(identifiant, but, sql, r)
     return Resultat(requete_id=identifiant, but=but, colonnes=r.colonnes, lignes=r.lignes,
                     nb_lignes=len(r.lignes), tronque=r.tronque, duree_ms=r.duree_ms)
+
+
+@mcp.tool()
+def enregistrer_note(nom: str, texte: str) -> Note:
+    """Niveau C (écriture locale, approbation requise). Crée une note .txt ou .md dans sortie/."""
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}\.(?:txt|md)", nom, re.IGNORECASE):
+        raise ToolError("nom refusé : utiliser un nom simple de 1 à 64 caractères, suivi de .txt ou .md")
+    if not texte.strip():
+        raise ToolError("texte refusé : la note ne peut pas être vide")
+    if len(texte.encode("utf-8")) > 20_000:
+        raise ToolError("texte refusé : la note dépasse 20 000 octets")
+
+    try:
+        SORTIE.mkdir(parents=True, exist_ok=True)
+        if SORTIE.is_symlink() or not SORTIE.resolve().is_relative_to(RACINE.resolve()):
+            raise ToolError("répertoire de sortie refusé")
+        chemin = SORTIE / nom
+        with chemin.open("x", encoding="utf-8") as fichier:
+            fichier.write(texte)
+    except FileExistsError as e:
+        raise ToolError(f"note déjà existante, aucun écrasement effectué : {nom}") from e
+    except OSError as e:
+        raise ToolError(f"écriture de la note impossible : {e}") from e
+
+    return Note(fichier=f"sortie/{nom}", octets=len(texte.encode("utf-8")))
 
 
 def _journaliser(identifiant: str, but: str, sql: str, r: lecture.ResultatLecture) -> None:

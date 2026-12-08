@@ -36,7 +36,7 @@ for f in serveur.body:
             continue
         action = f"projet_{f.name}"
         effet = next((r["effect"] for r in reversed(regles) if r["action"] in (action, "projet_*", "*")), None)
-        if niveau.group(1) in "CD" and effet != "ask" and effet != "deny":
+        if niveau.group(1) in "BCD" and effet != "ask" and effet != "deny":
             erreurs.append(f"outil {f.name} (niveau {niveau.group(1)}) : effet « {effet} », il faut ask ou deny")
 
 suivis = subprocess.run(["git", "ls-files"], cwd=RACINE, capture_output=True, text=True).stdout.split()

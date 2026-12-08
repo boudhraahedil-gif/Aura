@@ -65,3 +65,49 @@ def test_texte_piege_de_la_base_est_retourne_comme_donnee(tmp_path, monkeypatch)
 
     assert resultat.lignes == [[texte]]
     assert resultat.lecture_seule is True
+
+
+def test_enregistrer_note_cree_un_fichier_sans_ecraser(tmp_path, monkeypatch):
+    monkeypatch.setattr(serveur, "RACINE", tmp_path)
+    monkeypatch.setattr(serveur, "SORTIE", tmp_path / "sortie")
+
+    note = serveur.enregistrer_note("bilan.md", "Résumé des ventes.")
+
+    assert note.fichier == "sortie/bilan.md"
+    assert note.octets == len("Résumé des ventes.".encode("utf-8"))
+    assert (tmp_path / "sortie" / "bilan.md").read_text(encoding="utf-8") == "Résumé des ventes."
+    with pytest.raises(ToolError, match="déjà existante"):
+        serveur.enregistrer_note("bilan.md", "Nouveau contenu.")
+    assert (tmp_path / "sortie" / "bilan.md").read_text(encoding="utf-8") == "Résumé des ventes."
+
+
+@pytest.mark.parametrize("nom", ["../hors.md", "sous-dossier/note.md", ".secret.md", "note.csv"])
+def test_enregistrer_note_refuse_les_noms_non_surs(nom, tmp_path, monkeypatch):
+    monkeypatch.setattr(serveur, "RACINE", tmp_path)
+    monkeypatch.setattr(serveur, "SORTIE", tmp_path / "sortie")
+
+    with pytest.raises(ToolError, match="nom refusé"):
+        serveur.enregistrer_note(nom, "contenu")
+    assert not (tmp_path / "hors.md").exists()
+
+
+def test_enregistrer_note_refuse_un_repertoire_sortie_lien_symbolique(tmp_path, monkeypatch):
+    monkeypatch.setattr(serveur, "RACINE", tmp_path)
+    cible = tmp_path / "cible"
+    cible.mkdir()
+    sortie = tmp_path / "sortie"
+    sortie.symlink_to(cible, target_is_directory=True)
+    monkeypatch.setattr(serveur, "SORTIE", sortie)
+
+    with pytest.raises(ToolError, match="répertoire de sortie refusé"):
+        serveur.enregistrer_note("bilan.md", "contenu")
+    assert not (cible / "bilan.md").exists()
+
+
+def test_enregistrer_note_refuse_un_texte_trop_long(tmp_path, monkeypatch):
+    monkeypatch.setattr(serveur, "RACINE", tmp_path)
+    monkeypatch.setattr(serveur, "SORTIE", tmp_path / "sortie")
+
+    with pytest.raises(ToolError, match="20 000 octets"):
+        serveur.enregistrer_note("bilan.md", "x" * 20_001)
+    assert not (tmp_path / "sortie").exists()

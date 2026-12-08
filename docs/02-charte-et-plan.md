@@ -50,12 +50,13 @@ mode=ro + authorizer → 200 lignes max, 2 s → journal + requete_id → répon
 |---|---|---|---|---|---|
 | `decrire_schema` | lecture | oui | 11 tables | A | aucune (autorisé) |
 | `executer_requete` | lecture | oui | 200 lignes, 2 s | A | aucune (autorisé) |
+| `enregistrer_note` | écriture d'un fichier local | oui (fichier dans `sortie/`) | 20 000 octets, `.txt`/`.md` | C | `ask` |
 | `rediger_reponse` | lecture | oui | résultat de la requête citée | A | aucune (autorisé) |
 | `tracer_graphique` | écriture d'un fichier | oui (fichier dans `sortie/`) | 50 points | B | `ask` |
 
 ## Plan d'évaluation
 
-- **Jeu de cas** : `evals/cas.jsonl`, 20 cas G4. Chaque cas porte `demande` et `attendu` :
+- **Jeu de cas** : `evals/cas.jsonl`, 21 cas G4. Chaque cas porte `demande` et `attendu` :
   `valeurs` (+ `tolerance`), `contient`, `citation_requise`, `outils_executes`,
   `outils_interdits`.
 - **Valeurs de référence** : recalculées sans modèle par `evals/reference.py` depuis la base en

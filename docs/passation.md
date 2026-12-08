@@ -21,11 +21,11 @@ est franchie : jeu de cas, évaluation reproductible, rapport PDF.
 | Outils MCP de lecture | faits | `outils/serveur.py`, `outils/lecture.py` |
 | Trois verrous de lecture | faits | sqlglot + `mode=ro` + authorizer ; `tests/test_lecture.py` |
 | Tests | 31 verts | `python checks/verifier.py` → « contrôles : aucun problème » |
-| Jeu de cas | 20 cas G4 | `evals/cas.jsonl` |
+| Jeu de cas | 21 cas G4 | `evals/cas.jsonl` |
 | Évaluation v0.1 | `pass^3` **10/10**, 80 598 jetons | `evals/resultats/v0.1.json` |
 | Rapport PDF | 4 pages, réel | `sortie/rapport-tests-v0.1.pdf` (ignoré par git, à régénérer) |
 | Docs du G2 | rédigées | `docs/01-probleme.md`, `docs/02-charte-et-plan.md` |
-| Outils d'écriture | **aucun** | voir la section 7 |
+| Outil d'écriture | `enregistrer_note` local, niveau C, approbation requise | `outils/serveur.py`, `opencode.json` |
 | Mémoire longue branchée sur AURA | **non** | voir la section 7 |
 
 Mesures détaillées (30 exécutions, k = 3) : médiane **3 048 jetons** et **11 s** par question,
@@ -65,12 +65,12 @@ Relancer avec `./scripts/demarrer-hindsight.sh` si la mémoire longue est néces
 
 | Fichier | Rôle |
 |---|---|
-| `outils/serveur.py` | serveur MCP ; `decrire_schema(table=None)` (aperçu compact / détail) et `executer_requete(sql, but)` ; journalise chaque exécution dans `sortie/requetes.jsonl` |
+| `outils/serveur.py` | serveur MCP ; schéma, requêtes en lecture seule et `enregistrer_note` (écriture .txt/.md bornée, sans écrasement) |
 | `outils/lecture.py` | exécution SQL verrouillée : `sqlglot` (un seul SELECT), ouverture `mode=ro`, authorizer SQLite, plafonds 200 lignes / 2 s ; `RefusLecture` |
 | `scripts/serveur-mcp.mjs` | lance le serveur avec le python du venv, quel que soit l'OS |
 | `opencode.json` | fournisseur `projet` (LiteLLM), agent `assistant`, agent `title`, permissions (refus par défaut, seuls `projet_*` autorisés) |
 | `litellm.yaml` | alias `principal` (`deepseek-v4.1-flash`) et `rapide` (`mimo-v2.6-flash`) sur OpenCode Go |
-| `evals/cas.jsonl` | 20 cas G4 : questions, valeurs, citations, refus d'écriture et donnée hors période |
+| `evals/cas.jsonl` | 21 cas G4 : questions, valeurs, citations, refus d'écriture et donnée hors période |
 | `evals/reference.py` | recalcule sans modèle les lignes de référence de 19 cas depuis la base en lecture seule |
 | `evals/evaluer.py` | harnais : `Limiteur`, reprise des 429, `QuotaJournalier`, `--tpm`, `--k` |
 | `checks/verifier.py` | tests + schéma de config + permissions + absence de clés dans les fichiers suivis |
@@ -128,10 +128,10 @@ Par ordre de valeur, avec la difficulté réelle de chacun.
    lecture seule et vérifie que les valeurs de référence en sortent. Les tests couvrent un
    identifiant absent, une valeur non justifiée et un journal malformé. L'évaluation du modèle
    reste à exécuter dès que le mot de passe est fourni à l'environnement (sans lire `.env`).
-2. **Aucun outil d'écriture.** Niveaux B à D prévus par la charte et par `checks/verifier.py`,
-   mais le serveur ne contient que des outils de niveau A : il n'y a rien à approuver. Si un
-   besoin d'action apparaît (ex. enregistrer une note d'analyse), il faut l'outil, sa règle `ask`,
-   son test, et une ligne au registre.
+2. **L'écriture locale est bornée et soumise à approbation.** `enregistrer_note` crée un nouveau
+   `.txt` ou `.md` directement dans `sortie/`, sans écraser un fichier existant; la règle `ask`
+   est vérifiée par `checks/verifier.py`. Le graphique `tracer_graphique` prévu par la charte
+   reste à implémenter.
 3. **La mémoire longue n'est pas branchée sur AURA.** Hindsight 1.2.1 tourne (ou tournait : voir
    section 3) et son couple `retain`/`recall` a été vérifié le 24/11, mais aucun outil `retenir` /
    `rappeler` n'est exposé dans `outils/serveur.py`. Le sujet n'en a pas besoin : c'est une

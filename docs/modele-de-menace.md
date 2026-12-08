@@ -20,10 +20,10 @@ Une même session réunit-elle deux des quatre éléments suivants ?
 |---|---|
 | entrées non fiables | oui (question de l'utilisateur, textes issus de la base) |
 | données sensibles | non |
-| modification d'état | non (lecture seule, aucun outil d'écriture) |
+| modification d'état | oui (écriture de notes locales, soumise à approbation) |
 | communication externe | non (aucun réseau) |
 
-Total : **un seul**. La règle est respectée avec trois éléments de marge.
+Total : **deux**. La règle est respectée, mais la sortie locale est une frontière d'état à protéger.
 
 ## Frontières de confiance
 
@@ -34,6 +34,8 @@ Total : **un seul**. La règle est respectée avec trois éléments de marge.
 - **Résultats de requête** → non fiables : lus par le modèle, jamais réinjectés comme SQL.
 - **Base** → fiable en lecture, jamais modifiable par l'agent.
 - **Journal `sortie/requetes.jsonl`** → trace locale, hors du contexte du modèle.
+- **Écriture de note** → fichier `.txt` ou `.md` directement dans `sortie/`, uniquement après
+  approbation OpenCode; nom contrôlé, limite de taille, aucun écrasement.
 
 ## Cas d'injection testés
 
