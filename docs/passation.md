@@ -70,7 +70,7 @@ Relancer avec `./scripts/demarrer-hindsight.sh` si la mémoire longue est néces
 | `scripts/serveur-mcp.mjs` | lance le serveur avec le python du venv, quel que soit l'OS |
 | `opencode.json` | fournisseur `projet` (LiteLLM), agent `assistant`, agent `title`, permissions (refus par défaut, seuls `projet_*` autorisés) |
 | `litellm.yaml` | alias `principal` (`deepseek-v4.1-flash`) et `rapide` (`mimo-v2.6-flash`) sur OpenCode Go |
-| `evals/cas.jsonl` | 10 cas : `question`, `attendu`, `contient`, `valeurs`/`tolerance`, famille |
+| `evals/cas.jsonl` | 10 cas : `question`, `attendu`, `contient`, `valeurs`/`tolerance`, `citation_requise` |
 | `evals/evaluer.py` | harnais : `Limiteur`, reprise des 429, `QuotaJournalier`, `--tpm`, `--k` |
 | `checks/verifier.py` | tests + schéma de config + permissions + absence de clés dans les fichiers suivis |
 | `scripts/rapport.py` | PDF matplotlib + reportlab, lit `evals/resultats/*.json` et le résultat de pytest |
@@ -122,12 +122,11 @@ Relancer avec `./scripts/demarrer-hindsight.sh` si la mémoire longue est néces
 
 Par ordre de valeur, avec la difficulté réelle de chacun.
 
-1. **Rien ne vérifie les citations.** La consigne impose de citer le `requete_id` ; aucun contrôle
-   ne vérifie que l'identifiant existe dans `sortie/requetes.jsonl`, ni que le chiffre annoncé
-   figure dans le résultat de cette requête. C'est le seul écart entre ce que le prompt promet et
-   ce que le code garantit. Piste : un contrôle dans `evals/evaluer.py` qui relit le journal et
-   compare le nombre de la réponse à la cellule du résultat ; cas d'échec fabriqué pour prouver
-   que le contrôle attrape une citation fausse.
+1. **Les citations sont contrôlées dans le jeu de cas.** Un cas avec `citation_requise` exige un
+   identifiant `q-...` présent dans `sortie/requetes.jsonl`; le vérificateur rejoue le SELECT en
+   lecture seule et vérifie que les valeurs de référence en sortent. Les tests couvrent un
+   identifiant absent, une valeur non justifiée et un journal malformé. L'évaluation du modèle
+   reste à exécuter dès que le mot de passe est fourni à l'environnement (sans lire `.env`).
 2. **Aucun outil d'écriture.** Niveaux B à D prévus par la charte et par `checks/verifier.py`,
    mais le serveur ne contient que des outils de niveau A : il n'y a rien à approuver. Si un
    besoin d'action apparaît (ex. enregistrer une note d'analyse), il faut l'outil, sa règle `ask`,

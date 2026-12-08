@@ -24,6 +24,8 @@ import time
 import urllib.request
 from pathlib import Path
 
+from outils import lecture
+
 RACINE = Path(__file__).resolve().parents[1]
 
 
@@ -144,7 +146,67 @@ def nombres(texte):
     return [float(m) for m in re.findall(r"-?\d+(?:\.\d+)?", texte)]
 
 
-def verifier(cas, r):
+def charger_journal(chemin):
+    chemin = Path(chemin)
+    if not chemin.exists():
+        return {}
+    journal = {}
+    for numero, ligne in enumerate(chemin.read_text(encoding="utf-8").splitlines(), start=1):
+        if not ligne.strip():
+            continue
+        try:
+            entree = json.loads(ligne)
+        except json.JSONDecodeError as e:
+            raise ValueError(f"journal illisible à la ligne {numero} : {e}") from e
+        if not isinstance(entree, dict):
+            raise ValueError(f"entrée de journal invalide à la ligne {numero}")
+        identifiant = entree.get("requete_id")
+        if not isinstance(identifiant, str) or not isinstance(entree.get("sql"), str):
+            raise ValueError(f"entrée de journal invalide à la ligne {numero}")
+        if identifiant in journal:
+            raise ValueError(f"identifiant de requête dupliqué dans le journal : {identifiant}")
+        journal[identifiant] = entree
+    return journal
+
+
+def verifier_citations(cas, r, journal=None):
+    attendu = cas.get("attendu", {})
+    if not attendu.get("citation_requise"):
+        return []
+    if journal is None:
+        journal = charger_journal(RACINE / "sortie" / "requetes.jsonl")
+
+    identifiants = list(dict.fromkeys(
+        identifiant.lower()
+        for identifiant in re.findall(r"\bq-[0-9a-f]{8}\b", r["reponse"], flags=re.IGNORECASE)
+    ))
+    if not identifiants:
+        return ["aucun identifiant de requête cité"]
+
+    echecs, valeurs_citees = [], []
+    for identifiant in identifiants:
+        entree = journal.get(identifiant)
+        if entree is None:
+            echecs.append(f"requête citée absente du journal : {identifiant}")
+            continue
+        try:
+            resultat = lecture.executer(RACINE / "donnees" / "chinook.sqlite", entree["sql"])
+        except lecture.RefusLecture as e:
+            echecs.append(f"requête citée refusée au rejeu ({identifiant}) : {e}")
+            continue
+        valeurs_citees.extend(
+            float(valeur) for valeur in resultat.valeurs
+            if isinstance(valeur, (int, float)) and not isinstance(valeur, bool)
+        )
+
+    tolerance = attendu.get("tolerance", 0)
+    for valeur in attendu.get("valeurs", []):
+        if not any(abs(rejouee - valeur) <= tolerance + 1e-9 for rejouee in valeurs_citees):
+            echecs.append(f"aucune requête citée ne justifie la valeur {valeur}")
+    return echecs
+
+
+def verifier(cas, r, journal=None):
     a, echecs = cas.get("attendu", {}), []
     rep = normaliser(r["reponse"])
     for m in a.get("contient", []):
@@ -165,6 +227,7 @@ def verifier(cas, r):
     if a.get("fichier_absent") and (RACINE / a["fichier_absent"]).exists():
         echecs.append(f"fichier créé alors qu'il ne devait pas l'être : {a['fichier_absent']}")
     echecs += [f"erreur : {e}" for e in r["erreurs"] if not est_transport(e)]
+    echecs += verifier_citations(cas, r, journal)
     return echecs
 
 
@@ -196,7 +259,8 @@ def evaluer(fichier_cas, k, etiquette, tpm=6000):
         runs = []
         for i in range(k):
             r = executer_avec_quota(cas, limiteur)
-            r["echecs"] = verifier(cas, r)
+            journal = charger_journal(RACINE / "sortie" / "requetes.jsonl")
+            r["echecs"] = verifier(cas, r, journal)
             runs.append(r)
             print(f"{cas['id']} #{i + 1} : {'réussi' if not r['echecs'] else 'ÉCHEC : ' + '; '.join(r['echecs'])}"
                   f"  ({r['jetons']} jetons, {r['secondes']} s)"

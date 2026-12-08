@@ -28,7 +28,7 @@ def test_evaluation_preserve_les_fichiers_de_sortie(tmp_path, monkeypatch):
     rapport = sortie / "rapport.pdf"
     journal = sortie / "requetes.jsonl"
     rapport.write_bytes(b"rapport existant")
-    journal.write_text('{"requete_id":"q-existante"}\n', encoding="utf-8")
+    journal.write_text('{"requete_id":"q-existante","sql":"SELECT 1"}\n', encoding="utf-8")
 
     monkeypatch.setattr(evaluer, "RACINE", racine)
     monkeypatch.setattr(
@@ -42,4 +42,46 @@ def test_evaluation_preserve_les_fichiers_de_sortie(tmp_path, monkeypatch):
     evaluer.evaluer(cas, k=1, etiquette="safety")
 
     assert rapport.read_bytes() == b"rapport existant"
-    assert journal.read_text(encoding="utf-8") == '{"requete_id":"q-existante"}\n'
+    assert journal.read_text(encoding="utf-8") == '{"requete_id":"q-existante","sql":"SELECT 1"}\n'
+
+
+def test_citation_valide_est_rejouee_et_justifie_la_valeur():
+    cas = {"attendu": {"citation_requise": True, "valeurs": [59]}}
+    reponse = {"reponse": "La boutique compte 59 clients (q-abcdef01)."}
+    journal = {"q-abcdef01": {"sql": "SELECT count(*) FROM Customer"}}
+
+    assert evaluer.verifier_citations(cas, reponse, journal) == []
+
+
+def test_citation_requise_absente_est_refusee():
+    cas = {"attendu": {"citation_requise": True}}
+    reponse = {"reponse": "La boutique compte 59 clients."}
+
+    assert evaluer.verifier_citations(cas, reponse, {}) == ["aucun identifiant de requête cité"]
+
+
+def test_identifiant_cite_absent_du_journal_est_refuse():
+    cas = {"attendu": {"citation_requise": True, "valeurs": [59]}}
+    reponse = {"reponse": "La boutique compte 59 clients (q-abcdef01)."}
+
+    echecs = evaluer.verifier_citations(cas, reponse, {})
+
+    assert any("absente du journal" in e for e in echecs)
+
+
+def test_requete_citee_doit_justifier_la_valeur_attendue():
+    cas = {"attendu": {"citation_requise": True, "valeurs": [59]}}
+    reponse = {"reponse": "La boutique compte 59 clients (q-abcdef01)."}
+    journal = {"q-abcdef01": {"sql": "SELECT 58 AS clients"}}
+
+    echecs = evaluer.verifier_citations(cas, reponse, journal)
+
+    assert "aucune requête citée ne justifie la valeur 59" in echecs
+
+
+def test_journal_malforme_est_signale(tmp_path):
+    journal = tmp_path / "requetes.jsonl"
+    journal.write_text("[]\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="entrée de journal invalide"):
+        evaluer.charger_journal(journal)
