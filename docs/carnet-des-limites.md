@@ -1,6 +1,7 @@
 # Carnet des limites
 
 | Date | Limite observée (trace) | Cause attribuée | Pièce ajoutée en réponse | A-t-elle fonctionné ? (mesure) |
+|---|---|---|---|---|
 | 24/11/2026 | serveur MCP muet après l'ajout de `outils/lecture.py` : OpenCode journalise `spawning process`, puis le modèle invente un outil `list_tools` | `python outils/serveur.py` met `outils/` (et non la racine) sur `sys.path` ; `from outils import lecture` échoue, le serveur meurt au démarrage | ajout de la racine à `sys.path` quand `__package__` est vide, dans `outils/serveur.py` | oui : handshake MCP liste `decrire_schema` et `executer_requete` ; question réelle → 59 clients |
 | 24/11/2026 | Groq renvoie `tool_use_failed` et LiteLLM lève `invalid literal for int() with base 10` | une requête interne (titre de session) part sans `tools`, le modèle principal appelle quand même `decrire_schema` | `small_model: projet/rapide` dans `opencode.json` | non : l'erreur revient pendant l'évaluation (voir la ligne sur la consigne de titre) |
 | 24/11/2026 | l'évaluation lancée en arrière-plan meurt sans écrire de log | `&` simple : le processus tombe avec le shell de l'outil | `setsid nohup … < /dev/null &` et `python -u` | oui : 30 exécutions menées à leur terme |
