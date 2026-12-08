@@ -15,6 +15,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
@@ -31,6 +33,8 @@ RACINE = Path(__file__).resolve().parents[1]
 BASE = RACINE / "donnees" / "chinook.sqlite"
 SORTIE = RACINE / "sortie"
 JOURNAL = SORTIE / "requetes.jsonl"
+HINDSIGHT_URL = "http://127.0.0.1:8888"
+HINDSIGHT_BANK = "aura"
 
 mcp = MCPServer("projet")
 
@@ -75,6 +79,22 @@ class Resultat(BaseModel):
 class Note(BaseModel):
     fichier: str
     octets: int
+
+
+class MemoireRetenue(BaseModel):
+    banque: str
+    document_id: str
+    elements: int
+
+
+class Souvenir(BaseModel):
+    identifiant: str | None = None
+    texte: str
+
+
+class RappelMemoire(BaseModel):
+    souvenirs: list[Souvenir]
+    tronque: bool
 
 
 @mcp.tool()
@@ -130,6 +150,79 @@ def enregistrer_note(nom: str, texte: str) -> Note:
         raise ToolError(f"écriture de la note impossible : {e}") from e
 
     return Note(fichier=f"sortie/{nom}", octets=len(texte.encode("utf-8")))
+
+
+@mcp.tool()
+def rappeler_memoire(question: str) -> RappelMemoire:
+    """Niveau A (lecture). Rappelle le contexte durable du projet depuis Hindsight local."""
+    if not question.strip() or len(question) > 500:
+        raise ToolError("question refusée : fournir entre 1 et 500 caractères")
+    reponse = _requete_hindsight(
+        "POST", f"/v1/default/banks/{HINDSIGHT_BANK}/memories/recall", {"query": question})
+    resultats = reponse.get("results")
+    if not isinstance(resultats, list):
+        raise ToolError("réponse Hindsight invalide : champ results absent")
+    souvenirs = []
+    for resultat in resultats[:5]:
+        if not isinstance(resultat, dict) or not isinstance(resultat.get("text"), str):
+            raise ToolError("réponse Hindsight invalide : souvenir sans texte")
+        souvenirs.append(Souvenir(
+            identifiant=resultat.get("id"),
+            texte=resultat["text"],
+        ))
+    return RappelMemoire(souvenirs=souvenirs, tronque=len(resultats) > len(souvenirs))
+
+
+@mcp.tool()
+def retenir_memoire(contenu: str) -> MemoireRetenue:
+    """Niveau C (écriture mémoire, approbation requise). Retient un fait durable dans Hindsight."""
+    if not contenu.strip() or len(contenu) > 4_000:
+        raise ToolError("contenu refusé : fournir entre 1 et 4 000 caractères")
+    document_id = f"aura-{secrets.token_hex(8)}"
+    _requete_hindsight("PUT", f"/v1/default/banks/{HINDSIGHT_BANK}", {
+        "name": "AURA",
+        "mission": "Mémoriser le contexte durable du projet AURA.",
+        "disposition": {"empathy": 3, "literalism": 4, "skepticism": 4},
+    })
+    reponse = _requete_hindsight(
+        "POST",
+        f"/v1/default/banks/{HINDSIGHT_BANK}/memories",
+        {"async": False, "items": [{
+            "content": contenu,
+            "context": "Contexte durable du projet AURA",
+            "document_id": document_id,
+        }]},
+    )
+    nombre = reponse.get("items_count")
+    if (reponse.get("success") is not True or not isinstance(nombre, int)
+            or isinstance(nombre, bool) or nombre < 1):
+        raise ToolError("réponse Hindsight invalide : mémoire non confirmée")
+    return MemoireRetenue(
+        banque=HINDSIGHT_BANK, document_id=document_id, elements=nombre)
+
+
+def _requete_hindsight(methode: str, chemin: str, contenu: dict) -> dict:
+    requete = Request(
+        HINDSIGHT_URL + chemin,
+        method=methode,
+        data=json.dumps(contenu).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        with urlopen(requete, timeout=120) as reponse:
+            corps = reponse.read()
+    except HTTPError as e:
+        detail = e.read().decode("utf-8", errors="replace")[:300]
+        raise ToolError(f"Hindsight a répondu HTTP {e.code} : {detail}") from e
+    except URLError as e:
+        raise ToolError(f"Hindsight local inaccessible : {e.reason}") from e
+    try:
+        resultat = json.loads(corps)
+    except json.JSONDecodeError as e:
+        raise ToolError("réponse Hindsight invalide : JSON illisible") from e
+    if not isinstance(resultat, dict):
+        raise ToolError("réponse Hindsight invalide : objet JSON attendu")
+    return resultat
 
 
 def _journaliser(identifiant: str, but: str, sql: str, r: lecture.ResultatLecture) -> None:

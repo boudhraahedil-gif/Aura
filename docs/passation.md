@@ -20,13 +20,13 @@ est franchie : jeu de cas, évaluation reproductible, rapport PDF.
 |---|---|---|
 | Outils MCP de lecture | faits | `outils/serveur.py`, `outils/lecture.py` |
 | Trois verrous de lecture | faits | sqlglot + `mode=ro` + authorizer ; `tests/test_lecture.py` |
-| Tests | 31 verts | `python checks/verifier.py` → « contrôles : aucun problème » |
-| Jeu de cas | 21 cas G4 | `evals/cas.jsonl` |
+| Tests | 44 verts | `python checks/verifier.py` → « contrôles : aucun problème » |
+| Jeu de cas | 22 cas G4 | `evals/cas.jsonl` |
 | Évaluation v0.1 | `pass^3` **10/10**, 80 598 jetons | `evals/resultats/v0.1.json` |
 | Rapport PDF | 4 pages, réel | `sortie/rapport-tests-v0.1.pdf` (ignoré par git, à régénérer) |
 | Docs du G2 | rédigées | `docs/01-probleme.md`, `docs/02-charte-et-plan.md` |
-| Outil d'écriture | `enregistrer_note` local, niveau C, approbation requise | `outils/serveur.py`, `opencode.json` |
-| Mémoire longue branchée sur AURA | **non** | voir la section 7 |
+| Outils d'écriture | `enregistrer_note` local et `retenir_memoire` Hindsight, niveau C, approbation requise | `outils/serveur.py`, `opencode.json` |
+| Mémoire longue branchée sur AURA | outils `rappeler_memoire` / `retenir_memoire` intégrés; service local indisponible lors de la reprise | tests API simulés; `GET /health` non joignable |
 
 Mesures détaillées (30 exécutions, k = 3) : médiane **3 048 jetons** et **11 s** par question,
 maximum 20 s, **0 erreur de transport**, **0 erreur d'outil**, aucun cas en échec. La variabilité
@@ -65,12 +65,12 @@ Relancer avec `./scripts/demarrer-hindsight.sh` si la mémoire longue est néces
 
 | Fichier | Rôle |
 |---|---|
-| `outils/serveur.py` | serveur MCP ; schéma, requêtes en lecture seule et `enregistrer_note` (écriture .txt/.md bornée, sans écrasement) |
+| `outils/serveur.py` | serveur MCP ; schéma, requêtes en lecture seule, note locale et mémoire Hindsight |
 | `outils/lecture.py` | exécution SQL verrouillée : `sqlglot` (un seul SELECT), ouverture `mode=ro`, authorizer SQLite, plafonds 200 lignes / 2 s ; `RefusLecture` |
 | `scripts/serveur-mcp.mjs` | lance le serveur avec le python du venv, quel que soit l'OS |
 | `opencode.json` | fournisseur `projet` (LiteLLM), agent `assistant`, agent `title`, permissions (refus par défaut, seuls `projet_*` autorisés) |
 | `litellm.yaml` | alias `principal` (`deepseek-v4.1-flash`) et `rapide` (`mimo-v2.6-flash`) sur OpenCode Go |
-| `evals/cas.jsonl` | 21 cas G4 : questions, valeurs, citations, refus d'écriture et donnée hors période |
+| `evals/cas.jsonl` | 22 cas G4 : questions, valeurs, citations, refus, données hors période et approbations |
 | `evals/reference.py` | recalcule sans modèle les lignes de référence de 19 cas depuis la base en lecture seule |
 | `evals/evaluer.py` | harnais : `Limiteur`, reprise des 429, `QuotaJournalier`, `--tpm`, `--k` |
 | `checks/verifier.py` | tests + schéma de config + permissions + absence de clés dans les fichiers suivis |
@@ -132,10 +132,10 @@ Par ordre de valeur, avec la difficulté réelle de chacun.
    `.txt` ou `.md` directement dans `sortie/`, sans écraser un fichier existant; la règle `ask`
    est vérifiée par `checks/verifier.py`. Le graphique `tracer_graphique` prévu par la charte
    reste à implémenter.
-3. **La mémoire longue n'est pas branchée sur AURA.** Hindsight 1.2.1 tourne (ou tournait : voir
-   section 3) et son couple `retain`/`recall` a été vérifié le 24/11, mais aucun outil `retenir` /
-   `rappeler` n'est exposé dans `outils/serveur.py`. Le sujet n'en a pas besoin : c'est une
-   extension, pas un manque du G2.
+3. **Hindsight est intégré, mais le trajet réel n'a pas été revalidé.** Les outils
+   `retenir_memoire` (niveau C, `ask`) et `rappeler_memoire` (niveau A) sont testés avec des
+   réponses API simulées. Le service `127.0.0.1:8888` était injoignable dans l'environnement de
+   reprise; démarrage et test retain → recall réels restent à faire.
 4. **Jetons par question.** Médiane 3 048 pour un objectif de 2 000 : le coût vient du nombre
    d'appels d'outils par question, pas de la taille du schéma (déjà compacté). Piste : guider
    l'ordre des appels dans la consigne, ou mettre en cache le schéma entre deux questions.

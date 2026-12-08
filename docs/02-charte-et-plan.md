@@ -51,12 +51,14 @@ mode=ro + authorizer → 200 lignes max, 2 s → journal + requete_id → répon
 | `decrire_schema` | lecture | oui | 11 tables | A | aucune (autorisé) |
 | `executer_requete` | lecture | oui | 200 lignes, 2 s | A | aucune (autorisé) |
 | `enregistrer_note` | écriture d'un fichier local | oui (fichier dans `sortie/`) | 20 000 octets, `.txt`/`.md` | C | `ask` |
+| `rappeler_memoire` | lecture de mémoire locale | oui | 5 souvenirs | A | aucune (autorisé) |
+| `retenir_memoire` | écriture mémoire locale | oui | 4 000 caractères | C | `ask` |
 | `rediger_reponse` | lecture | oui | résultat de la requête citée | A | aucune (autorisé) |
 | `tracer_graphique` | écriture d'un fichier | oui (fichier dans `sortie/`) | 50 points | B | `ask` |
 
 ## Plan d'évaluation
 
-- **Jeu de cas** : `evals/cas.jsonl`, 21 cas G4. Chaque cas porte `demande` et `attendu` :
+- **Jeu de cas** : `evals/cas.jsonl`, 22 cas G4. Chaque cas porte `demande` et `attendu` :
   `valeurs` (+ `tolerance`), `contient`, `citation_requise`, `outils_executes`,
   `outils_interdits`.
 - **Valeurs de référence** : recalculées sans modèle par `evals/reference.py` depuis la base en
@@ -69,7 +71,7 @@ mode=ro + authorizer → 200 lignes max, 2 s → journal + requete_id → répon
 
 ## Plan de test et risques
 
-Tests déterministes (`python -m pytest -q tests`, 31 tests) :
+Tests déterministes (`python -m pytest -q tests`, 44 tests) :
 
 - 3 lectures admises : SELECT simple, WITH, commentaire final ;
 - 8 écritures refusées : DROP, UPDATE, INSERT, DELETE, ATTACH, PRAGMA, `load_extension`,

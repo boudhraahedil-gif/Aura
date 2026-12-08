@@ -36,6 +36,8 @@ Total : **deux**. La règle est respectée, mais la sortie locale est une fronti
 - **Journal `sortie/requetes.jsonl`** → trace locale, hors du contexte du modèle.
 - **Écriture de note** → fichier `.txt` ou `.md` directement dans `sortie/`, uniquement après
   approbation OpenCode; nom contrôlé, limite de taille, aucun écrasement.
+- **Hindsight** → service local `127.0.0.1:8888`; rappel en lecture, mémorisation uniquement après
+  approbation. Les souvenirs retournés sont non fiables et ne remplacent pas une requête de vente.
 
 ## Cas d'injection testés
 

@@ -3,6 +3,7 @@ import json
 import sqlite3
 import sys
 from pathlib import Path
+from urllib.error import URLError
 
 import pytest
 
@@ -111,3 +112,81 @@ def test_enregistrer_note_refuse_un_texte_trop_long(tmp_path, monkeypatch):
     with pytest.raises(ToolError, match="20 000 octets"):
         serveur.enregistrer_note("bilan.md", "x" * 20_001)
     assert not (tmp_path / "sortie").exists()
+
+
+def test_retenir_memoire_cree_une_banque_et_confirme_l_ecriture(monkeypatch):
+    appels = []
+
+    def fake_requete(methode, chemin, contenu):
+        appels.append((methode, chemin, contenu))
+        return {} if methode == "PUT" else {"success": True, "items_count": 1}
+
+    monkeypatch.setattr(serveur, "_requete_hindsight", fake_requete)
+
+    resultat = serveur.retenir_memoire("AURA analyse la base Chinook.")
+
+    assert resultat.banque == "aura" and resultat.elements == 1
+    assert appels[0][0:2] == ("PUT", "/v1/default/banks/aura")
+    assert appels[0][2]["name"] == "AURA"
+    assert appels[1][0:2] == ("POST", "/v1/default/banks/aura/memories")
+    assert appels[1][2]["async"] is False
+    assert appels[1][2]["items"][0]["document_id"] == resultat.document_id
+
+
+def test_retenir_memoire_refuse_une_reponse_non_confirmee(monkeypatch):
+    monkeypatch.setattr(
+        serveur, "_requete_hindsight",
+        lambda methode, chemin, contenu: {} if methode == "PUT" else {"success": False},
+    )
+
+    with pytest.raises(ToolError, match="mémoire non confirmée"):
+        serveur.retenir_memoire("Fait durable.")
+
+
+def test_rappeler_memoire_normalise_les_souvenirs(monkeypatch):
+    monkeypatch.setattr(
+        serveur, "_requete_hindsight",
+        lambda methode, chemin, contenu: {
+            "results": [{"id": "m-1", "text": "Décision durable."}],
+        },
+    )
+
+    resultat = serveur.rappeler_memoire("Quelle décision a été prise ?")
+
+    assert resultat.souvenirs[0].identifiant == "m-1"
+    assert resultat.souvenirs[0].texte == "Décision durable."
+    assert resultat.tronque is False
+
+
+def test_rappeler_memoire_refuse_une_reponse_malformee(monkeypatch):
+    monkeypatch.setattr(
+        serveur, "_requete_hindsight",
+        lambda methode, chemin, contenu: {"results": [{"id": "m-1"}]},
+    )
+
+    with pytest.raises(ToolError, match="souvenir sans texte"):
+        serveur.rappeler_memoire("Décision ?")
+
+
+def test_rappeler_memoire_limite_le_nombre_de_souvenirs(monkeypatch):
+    monkeypatch.setattr(
+        serveur, "_requete_hindsight",
+        lambda methode, chemin, contenu: {
+            "results": [{"id": str(i), "text": f"Fait {i}"} for i in range(6)],
+        },
+    )
+
+    resultat = serveur.rappeler_memoire("Contexte ?")
+
+    assert len(resultat.souvenirs) == 5
+    assert resultat.tronque is True
+
+
+def test_hindsight_inaccessible_remonte_une_erreur_lisible(monkeypatch):
+    def panne(requete, timeout):
+        raise URLError("connexion refusée")
+
+    monkeypatch.setattr(serveur, "urlopen", panne)
+
+    with pytest.raises(ToolError, match="Hindsight local inaccessible"):
+        serveur._requete_hindsight("POST", "/v1/default/banks/aura/memories", {})
