@@ -168,11 +168,13 @@ def test_tracer_graphique_cree_un_png_depuis_le_resultat_cite(
 
     graphique = serveur.tracer_graphique(
         resultat.requete_id, "pays", "ca", "Ventes par pays",
-        type_graphique, "ventes.png",
+        type_graphique,
     )
 
-    contenu = (tmp_path / "sortie" / "ventes.png").read_bytes()
-    assert graphique.fichier == "sortie/ventes.png"
+    chemin = tmp_path / graphique.fichier
+    contenu = chemin.read_bytes()
+    assert chemin.parent == tmp_path / "sortie"
+    assert chemin.suffix == ".png"
     assert graphique.requete_id == resultat.requete_id
     assert graphique.nb_points == 2
     assert contenu.startswith(b"\x89PNG\r\n\x1a\n")
@@ -190,7 +192,7 @@ def test_tracer_graphique_accepte_exactement_cinquante_points(tmp_path, monkeypa
 
     graphique = serveur.tracer_graphique(
         resultat.requete_id, "client", "ca", "CA par client",
-        "barres", "cinquante-points.png",
+        "barres",
     )
 
     assert graphique.nb_points == 50
@@ -207,7 +209,7 @@ def test_tracer_graphique_refuse_plus_de_cinquante_points(tmp_path, monkeypatch)
     with pytest.raises(ToolError, match="50 lignes"):
         serveur.tracer_graphique(
             resultat.requete_id, "client", "ca", "CA par client",
-            "barres", "trop-de-points.png",
+            "barres",
         )
 
 
@@ -223,7 +225,7 @@ def test_tracer_graphique_refuse_un_resultat_sql_tronque(tmp_path, monkeypatch):
     with pytest.raises(ToolError, match="tronquée"):
         serveur.tracer_graphique(
             resultat.requete_id, "client", "ca", "CA par client",
-            "barres", "tronque.png",
+            "barres",
         )
 
 
@@ -235,7 +237,7 @@ def test_tracer_graphique_refuse_une_colonne_absente(tmp_path, monkeypatch):
     with pytest.raises(ToolError, match="colonne inconnue"):
         serveur.tracer_graphique(
             resultat.requete_id, "absente", "y", "Exemple",
-            "barres", "exemple.png",
+            "barres",
         )
 
 
@@ -243,7 +245,7 @@ def test_tracer_graphique_refuse_un_resultat_absent():
     with pytest.raises(ToolError, match="absent ou expiré"):
         serveur.tracer_graphique(
             "q-abcdef01", "x", "y", "Exemple",
-            "barres", "exemple.png",
+            "barres",
         )
 
 
@@ -255,7 +257,7 @@ def test_tracer_graphique_refuse_des_colonnes_ambigues(tmp_path, monkeypatch):
     with pytest.raises(ToolError, match="colonne ambiguë"):
         serveur.tracer_graphique(
             resultat.requete_id, "axe", "axe_y", "Exemple",
-            "barres", "exemple.png",
+            "barres",
         )
 
 
@@ -267,7 +269,7 @@ def test_tracer_graphique_refuse_une_ordonnee_non_numerique(tmp_path, monkeypatc
     with pytest.raises(ToolError, match="axe y invalide"):
         serveur.tracer_graphique(
             resultat.requete_id, "x", "y", "Exemple",
-            "ligne", "exemple.png",
+            "ligne",
         )
 
 
@@ -277,19 +279,14 @@ def test_tracer_graphique_refuse_ecrasement_et_noms_non_surs(tmp_path, monkeypat
     monkeypatch.setattr(serveur, "SORTIE", tmp_path / "sortie")
     monkeypatch.setattr(serveur, "RESULTATS_CACHES", OrderedDict())
     serveur.SORTIE.mkdir()
-    existant = serveur.SORTIE / "existant.png"
+    monkeypatch.setattr(serveur.secrets, "token_hex", lambda _n: "deadbeef")
+    existant = serveur.SORTIE / "graphique-deadbeef.png"
     existant.write_bytes(b"fichier existant")
     resultat = serveur.executer_requete("SELECT 1 AS x, 2 AS y", "exemple")
 
     with pytest.raises(ToolError, match="aucun écrasement"):
         serveur.tracer_graphique(
-            resultat.requete_id, "x", "y", "Exemple",
-            "barres", "existant.png",
-        )
-    with pytest.raises(ToolError, match="nom refusé"):
-        serveur.tracer_graphique(
-            resultat.requete_id, "x", "y", "Exemple",
-            "barres", "../dehors.png",
+            resultat.requete_id, "x", "y", "Exemple", "barres",
         )
     assert existant.read_bytes() == b"fichier existant"
 

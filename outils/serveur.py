@@ -195,7 +195,6 @@ def tracer_graphique(
     colonne_y: str,
     titre: str,
     type_graphique: Literal["barres", "ligne"],
-    nom_fichier: str,
 ) -> Graphique:
     """Niveau B (écriture locale, approbation requise). Trace au plus 50 lignes d'une requête."""
     if not re.fullmatch(r"q-[0-9a-f]{8}", requete_id):
@@ -211,9 +210,6 @@ def tracer_graphique(
         raise ToolError("trop de points : limiter le graphique à 50 lignes")
     if not titre.strip() or len(titre) > 160:
         raise ToolError("titre refusé : fournir entre 1 et 160 caractères")
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}\.png", nom_fichier, re.IGNORECASE):
-        raise ToolError("nom refusé : utiliser un nom simple de 1 à 64 caractères suivi de .png")
-
     def index_colonne(nom: str) -> int:
         indices = [i for i, colonne in enumerate(resultat.colonnes) if colonne == nom]
         if not indices:
@@ -251,6 +247,7 @@ def tracer_graphique(
     except ImportError as e:
         raise ToolError("dépendance matplotlib indisponible pour tracer le graphique") from e
 
+    nom_fichier = f"graphique-{secrets.token_hex(4)}.png"
     repertoire = _repertoire_sortie()
     chemin = repertoire / nom_fichier
     figure = Figure(figsize=(8, 5))
