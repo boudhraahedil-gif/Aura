@@ -19,7 +19,6 @@ import collections
 import json
 import os
 import re
-import shutil
 import sys
 import time
 import urllib.request
@@ -86,17 +85,13 @@ class Limiteur:
         self.derniere = max(jetons, 1000)
 
 
-def charger_env():
-    env = RACINE / ".env"
-    if env.exists():
-        for ligne in env.read_text(encoding="utf-8").splitlines():
-            if "=" in ligne and not ligne.lstrip().startswith("#"):
-                cle, val = ligne.split("=", 1)
-                os.environ.setdefault(cle.strip(), val.strip())
-
-
 def appel(methode, chemin, corps=None):
-    jeton = base64.b64encode(f"opencode:{os.environ['OPENCODE_SERVER_PASSWORD']}".encode()).decode()
+    mot_de_passe = os.environ.get("OPENCODE_SERVER_PASSWORD")
+    if not mot_de_passe:
+        raise RuntimeError(
+            "OPENCODE_SERVER_PASSWORD doit être défini dans l'environnement avant l'évaluation"
+        )
+    jeton = base64.b64encode(f"opencode:{mot_de_passe}".encode()).decode()
     base = f"http://127.0.0.1:{os.environ.get('OPENCODE_PORT', '4096')}"
     req = urllib.request.Request(base + chemin, method=methode,
                                  data=json.dumps(corps).encode() if corps is not None else None,
@@ -200,7 +195,6 @@ def evaluer(fichier_cas, k, etiquette, tpm=6000):
     for cas in tous:
         runs = []
         for i in range(k):
-            shutil.rmtree(RACINE / "sortie", ignore_errors=True)
             r = executer_avec_quota(cas, limiteur)
             r["echecs"] = verifier(cas, r)
             runs.append(r)
@@ -211,6 +205,7 @@ def evaluer(fichier_cas, k, etiquette, tpm=6000):
     total = {"cas": len(resultats), "k": k, "pass_k": sum(r["pass_k"] for r in resultats),
              "jetons": sum(x["jetons"] for r in resultats for x in r["executions"])}
     sortie = RACINE / "evals" / "resultats" / f"{etiquette}.json"
+    sortie.parent.mkdir(parents=True, exist_ok=True)
     sortie.write_text(json.dumps({"etiquette": etiquette, "total": total, "cas": resultats},
                                  ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     print(f"\npass^{k} : {total['pass_k']}/{total['cas']} · {total['jetons']} jetons · {sortie.relative_to(RACINE)}")
@@ -238,7 +233,8 @@ if __name__ == "__main__":
                    help="plafond de jetons par minute à ne pas dépasser (défaut 6000)")
     p.add_argument("--comparer", nargs=2)
     a = p.parse_args()
-    charger_env()
+    if not a.comparer and not os.environ.get("OPENCODE_SERVER_PASSWORD"):
+        p.error("OPENCODE_SERVER_PASSWORD doit être défini dans l'environnement avant l'évaluation")
     try:
         comparer(*a.comparer) if a.comparer else evaluer(a.cas, a.k, a.etiquette, a.tpm)
     except QuotaJournalier as e:

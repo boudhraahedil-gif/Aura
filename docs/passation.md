@@ -94,8 +94,9 @@ Relancer avec `./scripts/demarrer-hindsight.sh` si la mémoire longue est néces
    `if __package__ in (None, "")` en tête de `outils/serveur.py`, le serveur meurt au démarrage
    et l'agent invente un outil `list_tools`. C'est la première panne à suspecter si les outils
    disparaissent.
-5. **`evals/evaluer.py` supprime `sortie/`** à chaque exécution (y compris un PDF déjà généré).
-   Régénérer le rapport après, jamais avant.
+5. **L'évaluateur ne charge pas `.env` et ne nettoie pas `sortie/`.** Les variables requises
+   doivent être fournies dans l'environnement du processus. Les fichiers de sortie préexistants
+   sont conservés ; vérifier les artefacts attendus des cas pour éviter les faux positifs.
 6. **Ne jamais `pkill -f evaluer.py`** : le motif tue le shell de l'outil. Utiliser
    `ps -eo pid,cmd | awk '/evals\/evaluer/ {print $1}' | xargs -r kill`.
 7. **Une évaluation lancée en arrière-plan doit être détachée** : `setsid nohup … < /dev/null &`
