@@ -44,5 +44,18 @@ python evals/evaluer.py --etiquette v0 --k 3
 Pour converser avec l'agent : interface web d'OpenCode sur `http://127.0.0.1:4096`
 (utilisateur `opencode`, mot de passe de `.env`), ou `opencode` dans un terminal ouvert à la racine.
 
+## Interface web AURA
+Après avoir démarré OpenCode, lancez le frontend dans un autre terminal :
+```
+cd frontend
+npm install
+npm run dev
+```
+Ouvrez l'adresse Vite indiquée dans le terminal (par défaut `http://localhost:5173`), puis connectez-vous
+avec les identifiants Basic Auth du serveur. Laissez l'adresse du serveur vide pour utiliser le proxy
+local vers `127.0.0.1:4096`. Pour une autre adresse, définissez `AURA_OPENCODE_URL` dans l'environnement
+avant de lancer `npm run dev`. Une connexion directe à un serveur distant nécessite que CORS soit activé.
+Le mot de passe saisi dans l'interface reste en mémoire et n'est pas stocké.
+
 ## Résultats
 À écrire : pass^k par version, jetons, limites observées, ce qui a changé et pourquoi.
