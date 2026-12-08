@@ -14,8 +14,8 @@ semaine 5).
 
 - **Utilisateur** : le responsable commercial, non technique.
 - **Responsable de la décision** : le même, pour l'usage courant.
-- **Approbateur des actions C et D** : aucun outil C ou D n'existe à ce stade ; `tracer_graphique`
-  (niveau B, écrit un fichier dans `sortie/`) sera soumis à approbation en semaine 6.
+- **Approbateur des écritures locales** : le responsable commercial, via la demande `ask` d'OpenCode
+  pour `tracer_graphique` (B), `enregistrer_note` et `retenir_memoire` (C).
 
 ## Processus actuel (AS-IS) et cible (TO-BE)
 
@@ -55,7 +55,7 @@ mode=ro + authorizer → 200 lignes max, 2 s → journal + requete_id → redige
 | `rappeler_memoire` | lecture de mémoire locale | oui | 5 souvenirs | A | aucune (autorisé) |
 | `retenir_memoire` | écriture mémoire locale | oui | 4 000 caractères | C | `ask` |
 | `rediger_reponse` | lecture | oui | valeur rapprochée du résultat cité; cache des 200 dernières requêtes | A | aucune (autorisé) |
-| `tracer_graphique` | écriture d'un fichier | oui (fichier dans `sortie/`) | 50 points | B | `ask` |
+| `tracer_graphique` | écriture d'un PNG local | oui (fichier `.png` dans `sortie/`, sans écrasement) | 50 points issus d'une requête | B | `ask` |
 
 ## Plan d'évaluation
 
@@ -84,6 +84,8 @@ Tests déterministes (`python -m pytest -q tests`) :
 - outil : `requete_id` renvoyé, journal écrit, refus transformé en message lisible.
 - réponse : valeurs numériques confrontées au résultat cité (tolérance 0,01), nombres non justifiés
   refusés, années de contexte admises et cache des résultats borné à 200 requêtes.
+- graphique : types barres/ligne, colonnes et données issues du résultat cité, plafond de 50 points,
+  sortie PNG sans écrasement et validation des colonnes/types.
 - injection de texte de champ : la chaîne piégée est restituée comme donnée depuis une base de test
   temporaire, sans modifier la base Chinook.
 

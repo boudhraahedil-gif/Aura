@@ -5,7 +5,7 @@ travail, comment le lancer, ce qui a coûté cher à découvrir, et ce qui reste
 Toutes les mesures citées viennent de `evals/resultats/` et des traces de `.journaux/` ;
 aucune n'est estimée.
 
-Dernier commit : `4ec9097` — *Faire d'AURA un agent de lecture vérifiable sur Chinook*.
+État actualisé le 08/12/2026; voir l'historique Git pour les commits fonctionnels.
 
 ## 1. Le sujet, en une phrase
 
@@ -18,14 +18,14 @@ est franchie : jeu de cas, évaluation reproductible, rapport PDF.
 
 | Élément | État | Preuve |
 |---|---|---|
-| Outils MCP de lecture | faits | `outils/serveur.py`, `outils/lecture.py` |
+| Outils MCP | lecture, validation de réponse chiffrée et graphique local implémentés | `outils/serveur.py`, `outils/lecture.py` |
 | Trois verrous de lecture | faits | sqlglot + `mode=ro` + authorizer ; `tests/test_lecture.py` |
-| Tests | 44 verts | `python checks/verifier.py` → « contrôles : aucun problème » |
-| Jeu de cas | 22 cas G4 | `evals/cas.jsonl` |
+| Tests | 63 verts | `python checks/verifier.py` → « contrôles : aucun problème » |
+| Jeu de cas | 23 cas G4 | `evals/cas.jsonl` |
 | Évaluation v0.1 | `pass^3` **10/10**, 80 598 jetons | `evals/resultats/v0.1.json` |
 | Rapport PDF | 4 pages, réel | `sortie/rapport-tests-v0.1.pdf` (ignoré par git, à régénérer) |
 | Docs du G2 | rédigées | `docs/01-probleme.md`, `docs/02-charte-et-plan.md` |
-| Outils d'écriture | `enregistrer_note` local et `retenir_memoire` Hindsight, niveau C, approbation requise | `outils/serveur.py`, `opencode.json` |
+| Outils d'écriture | `tracer_graphique` (B) et notes/mémoire (C), approbation requise | `outils/serveur.py`, `opencode.json` |
 | Mémoire longue branchée sur AURA | outils `rappeler_memoire` / `retenir_memoire` intégrés; service local indisponible lors de la reprise | tests API simulés; `GET /health` non joignable |
 
 Mesures détaillées (30 exécutions, k = 3) : médiane **3 048 jetons** et **11 s** par question,
@@ -65,12 +65,12 @@ Relancer avec `./scripts/demarrer-hindsight.sh` si la mémoire longue est néces
 
 | Fichier | Rôle |
 |---|---|
-| `outils/serveur.py` | serveur MCP ; schéma, requêtes en lecture seule, note locale et mémoire Hindsight |
+| `outils/serveur.py` | serveur MCP ; schéma, requêtes en lecture seule, réponse chiffrée vérifiée, graphique, note et mémoire |
 | `outils/lecture.py` | exécution SQL verrouillée : `sqlglot` (un seul SELECT), ouverture `mode=ro`, authorizer SQLite, plafonds 200 lignes / 2 s ; `RefusLecture` |
 | `scripts/serveur-mcp.mjs` | lance le serveur avec le python du venv, quel que soit l'OS |
 | `opencode.json` | fournisseur `projet` (LiteLLM), agent `assistant`, agent `title`, permissions (refus par défaut, seuls `projet_*` autorisés) |
 | `litellm.yaml` | alias `principal` (`deepseek-v4.1-flash`) et `rapide` (`mimo-v2.6-flash`) sur OpenCode Go |
-| `evals/cas.jsonl` | 22 cas G4 : questions, valeurs, citations, refus, données hors période et approbations |
+| `evals/cas.jsonl` | 23 cas G4 : questions, valeurs, citations, refus, données hors période et approbations |
 | `evals/reference.py` | recalcule sans modèle les lignes de référence de 19 cas depuis la base en lecture seule |
 | `evals/evaluer.py` | harnais : `Limiteur`, reprise des 429, `QuotaJournalier`, `--tpm`, `--k` |
 | `checks/verifier.py` | tests + schéma de config + permissions + absence de clés dans les fichiers suivis |
@@ -128,10 +128,10 @@ Par ordre de valeur, avec la difficulté réelle de chacun.
    lecture seule et vérifie que les valeurs de référence en sortent. Les tests couvrent un
    identifiant absent, une valeur non justifiée et un journal malformé. L'évaluation du modèle
    reste à exécuter dès que le mot de passe est fourni à l'environnement (sans lire `.env`).
-2. **L'écriture locale est bornée et soumise à approbation.** `enregistrer_note` crée un nouveau
-   `.txt` ou `.md` directement dans `sortie/`, sans écraser un fichier existant; la règle `ask`
-   est vérifiée par `checks/verifier.py`. Le graphique `tracer_graphique` prévu par la charte
-   reste à implémenter.
+2. **Les écritures locales sont bornées et soumises à approbation.** `enregistrer_note` crée un
+   nouveau `.txt` ou `.md`; `tracer_graphique` produit un PNG à partir de colonnes présentes dans un
+   résultat cité, sans dépassement de 50 points ni écrasement. La règle `ask` est vérifiée par
+   `checks/verifier.py`; le cas G4 vérifie le refus d'approbation.
 3. **Hindsight est intégré, mais le trajet réel n'a pas été revalidé.** Les outils
    `retenir_memoire` (niveau C, `ask`) et `rappeler_memoire` (niveau A) sont testés avec des
    réponses API simulées. Le service `127.0.0.1:8888` était injoignable dans l'environnement de

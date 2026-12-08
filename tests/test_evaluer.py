@@ -92,8 +92,8 @@ def test_jeu_de_cas_g4_contient_vingt_cas():
     chemin = RACINE / "evals" / "cas.jsonl"
     cas = [json.loads(ligne) for ligne in chemin.read_text(encoding="utf-8").splitlines()]
 
-    assert len(cas) == 22
-    assert len({c["id"] for c in cas}) == 22
+    assert len(cas) == 23
+    assert len({c["id"] for c in cas}) == 23
 
 
 def test_chaque_cas_numerique_exige_la_validation_de_reponse():

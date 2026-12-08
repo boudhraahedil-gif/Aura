@@ -9,13 +9,14 @@ Règles :
 L'agent ne calcule rien : il interroge la base par `executer_requete` et cite la requête.
 """
 import json
+import math
 import re
 import secrets
 import sys
 from collections import OrderedDict
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -37,7 +38,7 @@ JOURNAL = SORTIE / "requetes.jsonl"
 HINDSIGHT_URL = "http://127.0.0.1:8888"
 HINDSIGHT_BANK = "aura"
 MAX_RESULTATS_CACHES = 200
-RESULTATS_CACHES: OrderedDict[str, list[list[Any]]] = OrderedDict()
+RESULTATS_CACHES: OrderedDict[str, "Resultat"] = OrderedDict()
 
 mcp = MCPServer("projet")
 
@@ -89,6 +90,12 @@ class Reponse(BaseModel):
     valeurs: list[ValeurCitee]
 
 
+class Graphique(BaseModel):
+    fichier: str
+    requete_id: str
+    nb_points: int
+
+
 class Note(BaseModel):
     fichier: str
     octets: int
@@ -136,12 +143,13 @@ def executer_requete(sql: str, but: str) -> Resultat:
         raise ToolError(str(e)) from e
     identifiant = f"q-{secrets.token_hex(4)}"
     _journaliser(identifiant, but, sql, r)
-    RESULTATS_CACHES[identifiant] = r.lignes
+    resultat = Resultat(requete_id=identifiant, but=but, colonnes=r.colonnes, lignes=r.lignes,
+                        nb_lignes=len(r.lignes), tronque=r.tronque, duree_ms=r.duree_ms)
+    RESULTATS_CACHES[identifiant] = resultat
     RESULTATS_CACHES.move_to_end(identifiant)
     while len(RESULTATS_CACHES) > MAX_RESULTATS_CACHES:
         RESULTATS_CACHES.popitem(last=False)
-    return Resultat(requete_id=identifiant, but=but, colonnes=r.colonnes, lignes=r.lignes,
-                    nb_lignes=len(r.lignes), tronque=r.tronque, duree_ms=r.duree_ms)
+    return resultat
 
 
 @mcp.tool()
@@ -154,11 +162,11 @@ def rediger_reponse(texte: str, valeurs: list[ValeurCitee]) -> Reponse:
     for valeur in valeurs:
         if valeur.requete_id not in texte:
             raise ToolError(f"identifiant de requête absent du texte : {valeur.requete_id}")
-        lignes = RESULTATS_CACHES.get(valeur.requete_id)
-        if lignes is None:
+        resultat = RESULTATS_CACHES.get(valeur.requete_id)
+        if resultat is None:
             raise ToolError(f"résultat de requête absent ou expiré : {valeur.requete_id}")
         disponibles = [
-            float(cellule) for ligne in lignes for cellule in ligne
+            float(cellule) for ligne in resultat.lignes for cellule in ligne
             if isinstance(cellule, (int, float)) and not isinstance(cellule, bool)
         ]
         if not any(abs(disponible - valeur.valeur) <= 0.01 for disponible in disponibles):
@@ -181,6 +189,92 @@ def rediger_reponse(texte: str, valeurs: list[ValeurCitee]) -> Reponse:
 
 
 @mcp.tool()
+def tracer_graphique(
+    requete_id: str,
+    colonne_x: str,
+    colonne_y: str,
+    titre: str,
+    type_graphique: Literal["barres", "ligne"],
+    nom_fichier: str,
+) -> Graphique:
+    """Niveau B (écriture locale, approbation requise). Trace au plus 50 lignes d'une requête."""
+    if not re.fullmatch(r"q-[0-9a-f]{8}", requete_id):
+        raise ToolError("identifiant de requête refusé")
+    resultat = RESULTATS_CACHES.get(requete_id)
+    if resultat is None:
+        raise ToolError(f"résultat de requête absent ou expiré : {requete_id}")
+    if resultat.tronque:
+        raise ToolError("requête tronquée : affinez-la avant de tracer un graphique")
+    if not resultat.lignes:
+        raise ToolError("résultat vide : aucun graphique à tracer")
+    if len(resultat.lignes) > 50:
+        raise ToolError("trop de points : limiter le graphique à 50 lignes")
+    if not titre.strip() or len(titre) > 160:
+        raise ToolError("titre refusé : fournir entre 1 et 160 caractères")
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}\.png", nom_fichier, re.IGNORECASE):
+        raise ToolError("nom refusé : utiliser un nom simple de 1 à 64 caractères suivi de .png")
+
+    def index_colonne(nom: str) -> int:
+        indices = [i for i, colonne in enumerate(resultat.colonnes) if colonne == nom]
+        if not indices:
+            raise ToolError(f"colonne inconnue dans la requête : {nom!r}")
+        if len(indices) > 1:
+            raise ToolError(f"colonne ambiguë dans la requête : {nom!r}")
+        return indices[0]
+
+    index_x = index_colonne(colonne_x)
+    index_y = index_colonne(colonne_y)
+    if index_x == index_y:
+        raise ToolError("les axes x et y doivent utiliser deux colonnes différentes")
+
+    abscisses = []
+    ordonnees = []
+    for ligne in resultat.lignes:
+        if len(ligne) != len(resultat.colonnes):
+            raise ToolError("résultat invalide : nombre de colonnes incohérent")
+        x, y = ligne[index_x], ligne[index_y]
+        if isinstance(x, str):
+            if len(x) > 200:
+                raise ToolError("valeur de l'axe x trop longue (maximum 200 caractères)")
+        elif (not isinstance(x, (int, float)) or isinstance(x, bool)
+              or not math.isfinite(float(x))):
+            raise ToolError("valeur d'axe x invalide : utiliser un texte ou un nombre fini")
+        if (not isinstance(y, (int, float)) or isinstance(y, bool)
+                or not math.isfinite(float(y))):
+            raise ToolError("valeur d'axe y invalide : utiliser des nombres finis")
+        abscisses.append(x)
+        ordonnees.append(y)
+
+    try:
+        from matplotlib.backends.backend_agg import FigureCanvasAgg
+        from matplotlib.figure import Figure
+    except ImportError as e:
+        raise ToolError("dépendance matplotlib indisponible pour tracer le graphique") from e
+
+    repertoire = _repertoire_sortie()
+    chemin = repertoire / nom_fichier
+    figure = Figure(figsize=(8, 5))
+    FigureCanvasAgg(figure)
+    axe = figure.subplots()
+    if type_graphique == "barres":
+        axe.bar(abscisses, ordonnees)
+    else:
+        axe.plot(abscisses, ordonnees, marker="o")
+    axe.set(title=titre, xlabel=colonne_x, ylabel=colonne_y)
+    figure.tight_layout()
+    try:
+        with chemin.open("xb") as fichier:
+            figure.savefig(fichier, format="png", dpi=150)
+    except FileExistsError as e:
+        raise ToolError(f"graphique déjà existant, aucun écrasement effectué : {nom_fichier}") from e
+    except OSError as e:
+        raise ToolError(f"écriture du graphique impossible : {e}") from e
+
+    return Graphique(fichier=f"sortie/{nom_fichier}", requete_id=requete_id,
+                     nb_points=len(abscisses))
+
+
+@mcp.tool()
 def enregistrer_note(nom: str, texte: str) -> Note:
     """Niveau C (écriture locale, approbation requise). Crée une note .txt ou .md dans sortie/."""
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}\.(?:txt|md)", nom, re.IGNORECASE):
@@ -190,11 +284,9 @@ def enregistrer_note(nom: str, texte: str) -> Note:
     if len(texte.encode("utf-8")) > 20_000:
         raise ToolError("texte refusé : la note dépasse 20 000 octets")
 
+    repertoire = _repertoire_sortie()
     try:
-        SORTIE.mkdir(parents=True, exist_ok=True)
-        if SORTIE.is_symlink() or not SORTIE.resolve().is_relative_to(RACINE.resolve()):
-            raise ToolError("répertoire de sortie refusé")
-        chemin = SORTIE / nom
+        chemin = repertoire / nom
         with chemin.open("x", encoding="utf-8") as fichier:
             fichier.write(texte)
     except FileExistsError as e:
@@ -283,6 +375,16 @@ def _nombres_texte(texte: str) -> list[float]:
     texte = texte.replace("\u202f", " ").replace("\u00a0", " ")
     texte = re.sub(r"(?<=\d) (?=\d{3}(?!\d))", "", texte).replace(",", ".")
     return [float(nombre) for nombre in re.findall(r"-?\d+(?:\.\d+)?", texte)]
+
+
+def _repertoire_sortie() -> Path:
+    try:
+        SORTIE.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        raise ToolError(f"répertoire de sortie inaccessible : {e}") from e
+    if SORTIE.is_symlink() or not SORTIE.resolve().is_relative_to(RACINE.resolve()):
+        raise ToolError("répertoire de sortie refusé")
+    return SORTIE
 
 
 def _journaliser(identifiant: str, but: str, sql: str, r: lecture.ResultatLecture) -> None:
