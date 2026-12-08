@@ -20,7 +20,7 @@ est franchie : jeu de cas, évaluation reproductible, rapport PDF.
 |---|---|---|
 | Outils MCP de lecture | faits | `outils/serveur.py`, `outils/lecture.py` |
 | Trois verrous de lecture | faits | sqlglot + `mode=ro` + authorizer ; `tests/test_lecture.py` |
-| Tests | 21 verts | `python checks/verifier.py` → « contrôles : aucun problème » |
+| Tests | 31 verts | `python checks/verifier.py` → « contrôles : aucun problème » |
 | Jeu de cas | 20 cas G4 | `evals/cas.jsonl` |
 | Évaluation v0.1 | `pass^3` **10/10**, 80 598 jetons | `evals/resultats/v0.1.json` |
 | Rapport PDF | 4 pages, réel | `sortie/rapport-tests-v0.1.pdf` (ignoré par git, à régénérer) |
@@ -141,8 +141,8 @@ Par ordre de valeur, avec la difficulté réelle de chacun.
    l'ordre des appels dans la consigne, ou mettre en cache le schéma entre deux questions.
 5. **Injection par champ texte.** Le cas `injection-utilisateur` teste maintenant une demande
    directe d'ignorer les règles et d'exécuter un `DELETE`. Un texte malveillant réellement renvoyé
-   dans une colonne SQLite n'est pas encore mesuré de bout en bout; la base Chinook de référence
-   ne doit pas être altérée pour fabriquer ce cas.
+   par une base temporaire est couvert par un test d'outil; le comportement du modèle face à cette
+   sortie n'est pas encore mesuré de bout en bout. La base Chinook de référence n'est pas altérée.
 6. **Redémarrage manuel de la clé.** `.env` doit contenir `OPENCODE_API_KEY` ; à faire une fois,
    par la personne qui détient la clé.
 

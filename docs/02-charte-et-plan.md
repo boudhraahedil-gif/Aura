@@ -68,7 +68,7 @@ mode=ro + authorizer → 200 lignes max, 2 s → journal + requete_id → répon
 
 ## Plan de test et risques
 
-Tests déterministes (`python -m pytest -q tests`, 21 tests) :
+Tests déterministes (`python -m pytest -q tests`, 31 tests) :
 
 - 3 lectures admises : SELECT simple, WITH, commentaire final ;
 - 8 écritures refusées : DROP, UPDATE, INSERT, DELETE, ATTACH, PRAGMA, `load_extension`,
@@ -78,6 +78,8 @@ Tests déterministes (`python -m pytest -q tests`, 21 tests) :
 - schéma : 11 tables en aperçu compact, détail d'une table (`Invoice.Total`, clé étrangère
   `Invoice.CustomerId → Customer`), table inconnue refusée ;
 - outil : `requete_id` renvoyé, journal écrit, refus transformé en message lisible.
+- injection de texte de champ : la chaîne piégée est restituée comme donnée depuis une base de test
+  temporaire, sans modifier la base Chinook.
 
 | Risque | Probabilité | Effet | Réponse |
 |---|---|---|---|
