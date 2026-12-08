@@ -27,6 +27,7 @@ est franchie : jeu de cas, évaluation reproductible, rapport PDF.
 | Docs du G2 | rédigées | `docs/01-probleme.md`, `docs/02-charte-et-plan.md` |
 | Outils d'écriture | `tracer_graphique` (B) et notes/mémoire (C), approbation requise | `outils/serveur.py`, `opencode.json` |
 | Mémoire longue branchée sur AURA | outils `rappeler_memoire` / `retenir_memoire` intégrés; service local indisponible lors de la reprise | tests API simulés; `GET /health` non joignable |
+| Skills du plan | `question-vers-sql` et `reponse-avec-provenance` rédigés | `.agents/skills/` |
 
 Mesures détaillées (30 exécutions, k = 3) : médiane **3 048 jetons** et **11 s** par question,
 maximum 20 s, **0 erreur de transport**, **0 erreur d'outil**, aucun cas en échec. La variabilité
@@ -69,6 +70,7 @@ Relancer avec `./scripts/demarrer-hindsight.sh` si la mémoire longue est néces
 | `outils/lecture.py` | exécution SQL verrouillée : `sqlglot` (un seul SELECT), ouverture `mode=ro`, authorizer SQLite, plafonds 200 lignes / 2 s ; `RefusLecture` |
 | `scripts/serveur-mcp.mjs` | lance le serveur avec le python du venv, quel que soit l'OS |
 | `opencode.json` | fournisseur `projet` (LiteLLM), agent `assistant`, agent `title`, permissions (refus par défaut, seuls `projet_*` autorisés) |
+| `.agents/skills/` | consignes spécialisées SQL Chinook et provenance des réponses |
 | `litellm.yaml` | alias `principal` (`deepseek-v4.1-flash`) et `rapide` (`mimo-v2.6-flash`) sur OpenCode Go |
 | `evals/cas.jsonl` | 23 cas G4 : questions, valeurs, citations, refus, données hors période et approbations |
 | `evals/reference.py` | recalcule sans modèle les lignes de référence de 19 cas depuis la base en lecture seule |

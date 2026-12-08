@@ -38,6 +38,7 @@ semaine 5).
 | Outils | serveur MCP Python, entrées/sorties Pydantic, `ToolError` lisible | `outils/serveur.py` |
 | Déterminisme | trois verrous de lecture, plafonds, journal | `outils/lecture.py` |
 | Mémoire | `notes/` ; Hindsight déployé mais facultatif pour ce sujet | `notes/memoire.md` |
+| Skills | traduction de question en SQL et réponse avec provenance | `.agents/skills/` |
 | Évaluation | 10 cas, `pass^k`, valeurs de référence | `evals/` |
 | Interface | React + assistant-ui, `opencode serve --cors` | semaine 5 |
 
