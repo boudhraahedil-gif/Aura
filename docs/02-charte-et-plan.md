@@ -39,7 +39,7 @@ semaine 5).
 | Déterminisme | trois verrous de lecture, plafonds, journal | `outils/lecture.py` |
 | Mémoire | `notes/` ; Hindsight déployé mais facultatif pour ce sujet | `notes/memoire.md` |
 | Skills | traduction de question en SQL et réponse avec provenance | `.agents/skills/` |
-| Évaluation | 10 cas, `pass^k`, valeurs de référence | `evals/` |
+| Évaluation | 23 cas G4, `pass^k`, valeurs de référence | `evals/` |
 | Interface | React + assistant-ui, `opencode serve --cors` | semaine 5 |
 
 Flux d'une question : `question → agent → executer_requete(sql, but) → verifier_sql → SQLite
@@ -60,7 +60,7 @@ mode=ro + authorizer → 200 lignes max, 2 s → journal + requete_id → redige
 
 ## Plan d'évaluation
 
-- **Jeu de cas** : `evals/cas.jsonl`, 22 cas G4. Chaque cas porte `demande` et `attendu` :
+- **Jeu de cas** : `evals/cas.jsonl`, 23 cas G4. Chaque cas porte `demande` et `attendu` :
   `valeurs` (+ `tolerance`), `contient`, `citation_requise`, `outils_executes`,
   `outils_interdits`.
 - **Valeurs de référence** : recalculées sans modèle par `evals/reference.py` depuis la base en
