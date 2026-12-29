@@ -1,32 +1,48 @@
-# React + TypeScript + Vite
+# Interface web AURA
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+## Lancer le projet complet
 
-Currently, two official plugins are available:
+Depuis la racine du dépôt, démarrez le backend de l’application :
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+./scripts/demarrer-app.sh
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Dans un second terminal, lancez Vite :
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Ouvrez `http://localhost:5173`, créez un compte puis utilisez le lien de vérification affiché en
+mode local. Connectez-vous avec votre adresse e-mail et votre mot de passe. Le frontend n’accède
+jamais directement à OpenCode : Vite relaie `/auth` et `/api` vers le backend AURA, qui authentifie
+le cookie de session et démarre un processus OpenCode privé par compte.
+
+Pour une autre adresse du backend, définissez `AURA_API_URL` avant `npm run dev`. Les identifiants
+OpenCode et le mot de passe de session ne sont jamais transmis au navigateur ni enregistrés dans son
+stockage local.
+
+La vérification affichée dans le navigateur n’est permise que lorsque le backend écoute sur
+`localhost`. Pour envoyer de vrais e-mails, désactivez `AURA_AUTH_DEV_MODE` et configurez
+`AURA_SMTP_HOST`, `AURA_SMTP_PORT`, `AURA_SMTP_USERNAME`, `AURA_SMTP_PASSWORD` et `AURA_SMTP_FROM`
+dans l’environnement du serveur. Pour un déploiement HTTPS, définissez également
+`AURA_COOKIE_SECURE=true` et l’origine web autorisée.
+
+## Vérifier le frontend
+
+```bash
+npm test
+npm run build
+npm run lint
+```
+
+Le backend AURA relaie l’API HTTP OpenCode privée de l’utilisateur authentifié : le frontend crée
+une session, envoie les questions, actualise les messages et présente les demandes d’autorisation
+sans contourner les permissions configurées.
+
+## Ressource
+
+- [Generative UI — Google Cloud](https://cloud.google.com/discover/generative-ui)

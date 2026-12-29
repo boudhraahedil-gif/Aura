@@ -345,6 +345,32 @@ def test_enregistrer_note_refuse_un_repertoire_sortie_lien_symbolique(tmp_path, 
     assert not (cible / "bilan.md").exists()
 
 
+def test_journal_refuse_un_parent_sortie_lien_symbolique(tmp_path, monkeypatch):
+    monkeypatch.setattr(serveur, "RACINE", tmp_path)
+    cible = tmp_path / "cible"
+    cible.mkdir()
+    parent_lien = tmp_path / "donnees"
+    parent_lien.symlink_to(cible, target_is_directory=True)
+    monkeypatch.setattr(serveur, "SORTIE", parent_lien / "utilisateur" / "sortie")
+    monkeypatch.setattr(serveur, "JOURNAL", serveur.SORTIE / "requetes.jsonl")
+
+    with pytest.raises(ToolError, match="répertoire de sortie refusé"):
+        serveur.executer_requete("SELECT count(*) FROM Invoice", "compter les factures")
+    assert not (cible / "utilisateur").exists()
+
+
+def test_sortie_privee_peut_etre_stockee_hors_de_la_racine_du_projet(tmp_path, monkeypatch):
+    racine_privee = tmp_path / "donnees-privees" / "users"
+    sortie = racine_privee / "compte" / "sortie"
+    monkeypatch.setenv("AURA_SORTIE_ROOT", str(racine_privee))
+    monkeypatch.setattr(serveur, "SORTIE", sortie)
+
+    resultat = serveur.enregistrer_note("bilan.md", "résultat privé")
+
+    assert resultat.fichier == "sortie/bilan.md"
+    assert (sortie / "bilan.md").read_text(encoding="utf-8") == "résultat privé"
+
+
 def test_enregistrer_note_refuse_un_texte_trop_long(tmp_path, monkeypatch):
     monkeypatch.setattr(serveur, "RACINE", tmp_path)
     monkeypatch.setattr(serveur, "SORTIE", tmp_path / "sortie")

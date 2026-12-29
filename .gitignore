@@ -5,6 +5,7 @@ __pycache__/
 *.pyc
 .pytest_cache/
 sortie/
+donnees/application/
 evals/resultats/*.json
 !evals/resultats/.gitkeep
 .journaux/

@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   AssistantRuntimeProvider,
   ComposerPrimitive,
@@ -15,19 +15,19 @@ import {
   CircleHelp,
   Database,
   Globe2,
-  LockKeyhole,
   LoaderCircle,
+  LogOut,
   MessageSquare,
   Music2,
   Plus,
-  Settings2,
   ShieldCheck,
   Sparkles,
   TrendingUp,
-  X,
 } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import { Button } from '@/components/ui/button'
+import { AuthPage } from '@/components/AuthPage'
+import { getCurrentUser, logout, type AuthUser } from '@/lib/auth'
 import {
   OpenCodeClient,
   normalizeMessages,
@@ -63,19 +63,39 @@ const wait = (milliseconds: number) =>
 
 function App() {
   const [client, setClient] = useState<OpenCodeClient | null>(null)
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null)
+  const [authReady, setAuthReady] = useState(false)
+  const [authError, setAuthError] = useState('')
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [permissions, setPermissions] = useState<PermissionRequest[]>([])
   const [isRunning, setIsRunning] = useState(false)
-  const [isConnectionOpen, setIsConnectionOpen] = useState(false)
-  const [connectionError, setConnectionError] = useState('')
   const [error, setError] = useState('')
-  const [connectionUrl, setConnectionUrl] = useState('')
-  const [username, setUsername] = useState('opencode')
-  const [password, setPassword] = useState('')
-  const [isConnecting, setIsConnecting] = useState(false)
   const [busyPermission, setBusyPermission] = useState('')
   const sessionId = useRef<string | null>(null)
   const runInProgress = useRef(false)
+
+  useEffect(() => {
+    let active = true
+    void getCurrentUser()
+      .then((user) => {
+        if (!active) return
+        if (user) {
+          setAuthUser(user)
+          setClient(new OpenCodeClient())
+        }
+      })
+      .catch((reason: unknown) => {
+        if (active) {
+          setAuthError(reason instanceof Error ? reason.message : 'Service AURA indisponible.')
+        }
+      })
+      .finally(() => {
+        if (active) setAuthReady(true)
+      })
+    return () => {
+      active = false
+    }
+  }, [])
 
   const sendMessage = useCallback(
     async (rawText: string) => {
@@ -93,18 +113,17 @@ function App() {
       try {
         if (!sessionId.current) sessionId.current = await client.createSession()
         const activeSessionId = sessionId.current
-        const previousMessages = normalizeMessages(
-          await client.getMessages(activeSessionId),
-        ).messages
+        const previousSnapshot = normalizeMessages(await client.getMessages(activeSessionId))
         const previousAssistantIds = new Set(
-          previousMessages
+          previousSnapshot.messages
             .filter((message) => message.role === 'assistant')
             .map((message) => message.id),
         )
+        const previousIdleMessageIds = new Set(previousSnapshot.idleMessageIds)
         await client.sendPrompt(activeSessionId, text)
 
         const deadline = Date.now() + 180_000
-        let isIdle = false
+        let isCompleted = false
         while (Date.now() < deadline) {
           const [rawMessages, pendingPermissions] = await Promise.all([
             client.getMessages(activeSessionId),
@@ -113,17 +132,23 @@ function App() {
           const normalized = normalizeMessages(rawMessages)
           if (normalized.messages.length) setMessages(normalized.messages)
           setPermissions(pendingPermissions)
-          const hasNewAssistantMessage = normalized.messages.some(
-            (message) => message.role === 'assistant' && !previousAssistantIds.has(message.id),
+          const hasNewCompletedAssistant = normalized.messages.some(
+            (message) =>
+              message.role === 'assistant' &&
+              message.isComplete === true &&
+              !previousAssistantIds.has(message.id),
           )
-          if (normalized.isIdle && hasNewAssistantMessage) {
-            isIdle = true
+          const hasNewIdleMessage = normalized.idleMessageIds.some(
+            (messageId) => !previousIdleMessageIds.has(messageId),
+          )
+          if (hasNewIdleMessage || hasNewCompletedAssistant) {
+            isCompleted = true
             break
           }
           await wait(1000)
         }
 
-        if (!isIdle) {
+        if (!isCompleted) {
           throw new Error('Le délai de réponse est dépassé. Vous pouvez réessayer.')
         }
       } catch (reason) {
@@ -159,25 +184,26 @@ function App() {
     isSendDisabled: !client || isRunning,
   })
 
-  const connect = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    setIsConnecting(true)
-    setConnectionError('')
+  const onAuthenticated = (user: AuthUser) => {
+    setAuthUser(user)
+    setClient(new OpenCodeClient())
+    setAuthError('')
+    sessionId.current = null
+    setMessages([])
+    setPermissions([])
+  }
+
+  const signOut = async () => {
     try {
-      const nextClient = new OpenCodeClient(connectionUrl, username, password)
-      await nextClient.checkConnection()
-      setClient(nextClient)
+      await logout()
+      setAuthUser(null)
+      setClient(null)
       sessionId.current = null
       setMessages([])
       setPermissions([])
-      setPassword('')
-      setIsConnectionOpen(false)
-    } catch (reason) {
-      setConnectionError(
-        reason instanceof Error ? reason.message : 'Connexion à OpenCode impossible.',
-      )
-    } finally {
-      setIsConnecting(false)
+      setError('')
+    } catch (reason: unknown) {
+      setError(reason instanceof Error ? reason.message : 'La déconnexion a échoué.')
     }
   }
 
@@ -204,6 +230,19 @@ function App() {
     } finally {
       setBusyPermission('')
     }
+  }
+
+  if (!authReady) {
+    return (
+      <div className="flex min-h-svh items-center justify-center bg-background text-muted-foreground">
+        <LoaderCircle className="mr-2 size-5 animate-spin" />
+        Chargement de votre espace…
+      </div>
+    )
+  }
+
+  if (!authUser || !client) {
+    return <AuthPage onAuthenticated={onAuthenticated} serviceError={authError} />
   }
 
   return (
@@ -273,13 +312,10 @@ function App() {
           <Button
             variant="ghost"
             className="mt-3 h-10 justify-start gap-3 rounded-xl px-3 text-muted-foreground"
-            onClick={() => {
-              setConnectionError('')
-              setIsConnectionOpen(true)
-            }}
+            onClick={() => void signOut()}
           >
-            <Settings2 className="size-4" />
-            {client ? 'Connexion OpenCode' : 'Connecter OpenCode'}
+            <LogOut className="size-4" />
+            Se déconnecter
           </Button>
         </aside>
 
@@ -295,7 +331,7 @@ function App() {
                   {client ? (
                     <>
                       <span className="size-1.5 rounded-full bg-emerald-500" />
-                      Connecté à OpenCode
+                      Espace privé actif
                     </>
                   ) : (
                     <>
@@ -323,16 +359,17 @@ function App() {
                 <ShieldCheck className="size-3.5 text-primary" />
                 Données protégées
               </div>
+              <span className="hidden max-w-48 truncate text-xs text-muted-foreground sm:block">
+                {authUser.email}
+              </span>
               <Button
                 variant="outline"
                 size="sm"
                 className="rounded-xl bg-white"
-                onClick={() => {
-                  setConnectionError('')
-                  setIsConnectionOpen(true)
-                }}
+                onClick={() => void signOut()}
               >
-                {client ? 'Paramètres' : 'Se connecter'}
+                <LogOut className="size-3.5" />
+                Quitter
               </Button>
             </div>
           </header>
@@ -372,16 +409,6 @@ function App() {
                     ))}
                   </div>
 
-                  {!client && (
-                    <button
-                      type="button"
-                      onClick={() => setIsConnectionOpen(true)}
-                      className="mt-6 inline-flex w-fit items-center gap-2 text-sm font-medium text-primary hover:underline"
-                    >
-                      <LockKeyhole className="size-4" />
-                      Connectez-vous à OpenCode pour commencer
-                    </button>
-                  )}
                 </div>
               ) : (
                 <div className="mx-auto flex w-full max-w-3xl flex-col px-4 pb-8 pt-6 sm:px-6">
@@ -474,90 +501,6 @@ function App() {
             </div>
           </ThreadPrimitive.Root>
         </main>
-
-        {isConnectionOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#16231c]/45 p-4 backdrop-blur-sm">
-            <section
-              aria-labelledby="connection-title"
-              aria-modal="true"
-              className="w-full max-w-md rounded-3xl border border-border bg-background p-6 shadow-2xl"
-              role="dialog"
-            >
-              <div className="flex items-start justify-between">
-                <div>
-                  <span className="mb-4 flex size-11 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-                    <LockKeyhole className="size-5" />
-                  </span>
-                  <h2 id="connection-title" className="text-xl font-semibold tracking-tight">
-                    Connexion à OpenCode
-                  </h2>
-                  <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                    Vos identifiants restent uniquement dans la mémoire de cette page.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsConnectionOpen(false)}
-                  aria-label="Fermer"
-                  className="rounded-lg p-2 text-muted-foreground hover:bg-muted"
-                >
-                  <X className="size-4" />
-                </button>
-              </div>
-
-              <form className="mt-6 space-y-4" onSubmit={(event) => void connect(event)}>
-                <label className="block space-y-1.5 text-sm font-medium">
-                  Adresse du serveur
-                  <input
-                    type="url"
-                    value={connectionUrl}
-                    onChange={(event) => setConnectionUrl(event.target.value)}
-                    placeholder="http://127.0.0.1:4096"
-                    className="h-11 w-full rounded-xl border border-input bg-white px-3 text-sm outline-none transition focus:border-primary focus:ring-3 focus:ring-primary/10"
-                  />
-                </label>
-                <p className="-mt-2 text-xs leading-5 text-muted-foreground">
-                  Facultatif : laissez vide pour utiliser le proxy Vite local. Une adresse distante nécessite CORS.
-                </p>
-                <label className="block space-y-1.5 text-sm font-medium">
-                  Nom d’utilisateur
-                  <input
-                    autoComplete="username"
-                    value={username}
-                    onChange={(event) => setUsername(event.target.value)}
-                    required
-                    className="h-11 w-full rounded-xl border border-input bg-white px-3 text-sm outline-none transition focus:border-primary focus:ring-3 focus:ring-primary/10"
-                  />
-                </label>
-                <label className="block space-y-1.5 text-sm font-medium">
-                  Mot de passe
-                  <input
-                    type="password"
-                    autoComplete="current-password"
-                    value={password}
-                    onChange={(event) => setPassword(event.target.value)}
-                    required
-                    className="h-11 w-full rounded-xl border border-input bg-white px-3 text-sm outline-none transition focus:border-primary focus:ring-3 focus:ring-primary/10"
-                  />
-                </label>
-                {connectionError && (
-                  <p role="alert" className="flex items-start gap-2 rounded-xl bg-red-50 p-3 text-sm text-red-800">
-                    <AlertCircle className="mt-0.5 size-4 shrink-0" />
-                    <span>{connectionError}</span>
-                  </p>
-                )}
-                <Button type="submit" className="h-11 w-full rounded-xl" disabled={isConnecting}>
-                  {isConnecting ? (
-                    <LoaderCircle className="size-4 animate-spin" />
-                  ) : (
-                    <Check className="size-4" />
-                  )}
-                  {isConnecting ? 'Connexion…' : 'Vérifier et connecter'}
-                </Button>
-              </form>
-            </section>
-          </div>
-        )}
 
         {permissions[0] && (
           <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[#16231c]/55 p-4 backdrop-blur-sm">

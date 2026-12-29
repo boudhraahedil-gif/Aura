@@ -7,6 +7,29 @@ aucune n'est estimée.
 
 État actualisé le 08/12/2026; voir l'historique Git pour les commits fonctionnels.
 
+## Addendum — comptes AURA et interface web (29/12/2026)
+
+L'interface React/Vite dispose désormais d'une landing page et des parcours d'inscription,
+vérification d'adresse et connexion. Le service FastAPI (`aura_web/server.py`) conserve les
+comptes et les sessions dans SQLite, hache les mots de passe avec Argon2, limite les tentatives
+et protège les mutations par cookie HttpOnly et vérification d'origine.
+
+Lancer l'application multi-utilisateur avec `./scripts/demarrer-app.sh`, puis `cd frontend &&
+npm run dev`. En local, le lien de vérification est retourné à l'interface uniquement si le
+backend écoute sur localhost. Pour tout déploiement externe, désactiver ce mode et configurer
+SMTP, HTTPS et l'origine web. Le serveur OpenCode historique reste celui de `demarrer.sh` pour
+la CLI et l'évaluation; le frontend ne l'utilise plus.
+
+Chaque compte reçoit son propre processus OpenCode, son `HOME`/stockage, ses sorties et son
+identifiant de banque Hindsight. Les processus n'héritent pas des secrets SMTP ni de la clé
+maître du fournisseur; seul le jeton local LiteLLM leur est transmis. Le fichier de comptes et
+les données privées sont sous `donnees/application/` (ignoré par Git).
+
+Vérifications de cette livraison : `checks/verifier.py` (75 tests) et les 6 tests frontend
+passent; lint, build TypeScript et test de lancement des processus OpenCode isolés passent aussi.
+L'évaluation du modèle n'a pas pu être lancée : `OPENCODE_SERVER_PASSWORD` est absent de
+l'environnement. SMTP réel et recette navigateur sur un modèle réel restent à valider.
+
 ## 1. Le sujet, en une phrase
 
 AURA est un analyste commercial qui répond à des questions chiffrées sur la base Chinook, en
@@ -39,20 +62,27 @@ vient du nombre d'appels d'outils que le modèle choisit, pas de la longueur des
 # 1. dépendances (une fois)
 uv venv --python 3.12 .venv && uv pip install -p .venv -r requirements.txt
 
-# 2. démarrer la chaîne (LiteLLM :4000, OpenCode :4096)
-OPENCODE_API_KEY="oc_sk_…" ./scripts/demarrer.sh
+# 2. interface multi-utilisateur (application)
+./scripts/demarrer-app.sh
+# Dans un autre terminal :
+cd frontend && npm run dev
 
-# 3. poser une question
+# 3. chaîne OpenCode historique (CLI/évaluation uniquement)
+./scripts/demarrer.sh
+
+# Poser une question via la CLI historique
 LITELLM_URL="http://127.0.0.1:4000/v1"
 opencode run --server "http://opencode:$OPENCODE_SERVER_PASSWORD@127.0.0.1:4096" "Combien de clients ?"
 
-# 4. contrôles puis évaluation
+# Contrôles puis évaluation du serveur historique
 .venv/bin/python checks/verifier.py
 .venv/bin/python evals/evaluer.py --etiquette v0.2 --k 3
 
-# 5. rapport PDF (écrit dans sortie/)
+# Rapport PDF (écrit dans sortie/)
 LITELLM_URL="http://127.0.0.1:4000/v1" .venv/bin/python scripts/rapport.py
 ```
+
+Le PDF de recette manuelle est produit séparément par `.venv/bin/python scripts/recette_pdf.py`.
 
 `OPENCODE_API_KEY` doit être dans `.env` : depuis le 24/11, `scripts/demarrer.sh` refuse de
 démarrer sans elle (`: "${OPENCODE_API_KEY:?…}"`). Le fichier `.env` n'est jamais lu, affiché ni
@@ -67,6 +97,8 @@ Relancer avec `./scripts/demarrer-hindsight.sh` si la mémoire longue est néces
 | Fichier | Rôle |
 |---|---|
 | `outils/serveur.py` | serveur MCP ; schéma, requêtes en lecture seule, réponse chiffrée vérifiée, graphique, note et mémoire |
+| `aura_web/` | comptes SQLite, vérification e-mail, cookies de session et passerelle OpenCode par utilisateur |
+| `scripts/demarrer-app.sh` | lance LiteLLM et le service web authentifié (sans serveur OpenCode partagé) |
 | `outils/lecture.py` | exécution SQL verrouillée : `sqlglot` (un seul SELECT), ouverture `mode=ro`, authorizer SQLite, plafonds 200 lignes / 2 s ; `RefusLecture` |
 | `scripts/serveur-mcp.mjs` | lance le serveur avec le python du venv, quel que soit l'OS |
 | `opencode.json` | fournisseur `projet` (LiteLLM), agent `assistant`, agent `title`, permissions (refus par défaut, seuls `projet_*` autorisés) |

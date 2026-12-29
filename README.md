@@ -45,17 +45,39 @@ Pour converser avec l'agent : interface web d'OpenCode sur `http://127.0.0.1:409
 (utilisateur `opencode`, mot de passe de `.env`), ou `opencode` dans un terminal ouvert à la racine.
 
 ## Interface web AURA
-Après avoir démarré OpenCode, lancez le frontend dans un autre terminal :
+Pour utiliser les comptes AURA et les espaces privés, démarrez le serveur web (il lance LiteLLM,
+mais **pas** le serveur OpenCode partagé utilisé par la CLI et les évaluations) :
+
+```
+./scripts/demarrer-app.sh
+```
+
+Dans un autre terminal, lancez le frontend :
+
 ```
 cd frontend
 npm install
 npm run dev
 ```
-Ouvrez l'adresse Vite indiquée dans le terminal (par défaut `http://localhost:5173`), puis connectez-vous
-avec les identifiants Basic Auth du serveur. Laissez l'adresse du serveur vide pour utiliser le proxy
-local vers `127.0.0.1:4096`. Pour une autre adresse, définissez `AURA_OPENCODE_URL` dans l'environnement
-avant de lancer `npm run dev`. Une connexion directe à un serveur distant nécessite que CORS soit activé.
-Le mot de passe saisi dans l'interface reste en mémoire et n'est pas stocké.
+
+Ouvrez `http://localhost:5173`, créez un compte et utilisez le lien de vérification affiché en
+mode local. Connectez-vous ensuite avec l’adresse e-mail et le mot de passe choisis. Le serveur
+crée un processus OpenCode et un répertoire privé par compte; les mots de passe sont hachés et la
+session navigateur utilise un cookie HttpOnly.
+
+Le mode de vérification local est réservé à une écoute `127.0.0.1`/`localhost`. Avant toute
+exposition réseau, configurez SMTP (`AURA_AUTH_DEV_MODE=false`, `AURA_SMTP_*`), `AURA_WEB_ORIGIN`,
+`AURA_ALLOWED_ORIGINS` si nécessaire et `AURA_COOKIE_SECURE=true` sous HTTPS. Ne publiez pas
+directement le port OpenCode; le frontend parle uniquement au serveur AURA. Les comptes, sessions
+OpenCode et sorties sont isolés sous `donnees/application/`; la mémoire utilise une banque Hindsight
+distincte pour chaque compte.
+
+`./scripts/demarrer.sh` reste le lanceur historique du serveur OpenCode partagé pour la CLI et les
+évaluations automatisées; ne l’utilisez pas comme serveur de l’application multi-utilisateur.
+Pour arrêter l’application, faites `Ctrl+C` dans le terminal du serveur web; il arrête aussi les
+processus OpenCode privés.
+La recette navigateur est décrite dans [docs/recette-manuelle.md](./docs/recette-manuelle.md);
+recréez son PDF avec `.venv/bin/python scripts/recette_pdf.py`.
 
 ## Résultats
 À écrire : pass^k par version, jetons, limites observées, ce qui a changé et pourquoi.

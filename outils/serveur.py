@@ -10,6 +10,7 @@ L'agent ne calcule rien : il interroge la base par `executer_requete` et cite la
 """
 import json
 import math
+import os
 import re
 import secrets
 import sys
@@ -33,10 +34,11 @@ from outils import lecture  # noqa: E402
 
 RACINE = Path(__file__).resolve().parents[1]
 BASE = RACINE / "donnees" / "chinook.sqlite"
-SORTIE = RACINE / "sortie"
+SORTIE_CONFIG = Path(os.environ.get("AURA_SORTIE_DIR", RACINE / "sortie")).expanduser()
+SORTIE = SORTIE_CONFIG if SORTIE_CONFIG.is_absolute() else RACINE / SORTIE_CONFIG
 JOURNAL = SORTIE / "requetes.jsonl"
 HINDSIGHT_URL = "http://127.0.0.1:8888"
-HINDSIGHT_BANK = "aura"
+HINDSIGHT_BANK = os.environ.get("AURA_HINDSIGHT_BANK", "aura")
 MAX_RESULTATS_CACHES = 200
 RESULTATS_CACHES: OrderedDict[str, "Resultat"] = OrderedDict()
 
@@ -375,11 +377,29 @@ def _nombres_texte(texte: str) -> list[float]:
 
 
 def _repertoire_sortie() -> Path:
+    racine_config = os.environ.get("AURA_SORTIE_ROOT")
+    racine = (
+        Path(racine_config).expanduser().resolve()
+        if racine_config
+        else RACINE.resolve()
+    )
+    chemin = SORTIE.absolute()
+    try:
+        relatif = chemin.relative_to(racine)
+    except ValueError as e:
+        raise ToolError("répertoire de sortie refusé") from e
+    courant = racine
+    for partie in relatif.parts:
+        if partie in {".", ".."}:
+            raise ToolError("répertoire de sortie refusé")
+        courant = courant / partie
+        if courant.is_symlink():
+            raise ToolError("répertoire de sortie refusé")
     try:
         SORTIE.mkdir(parents=True, exist_ok=True)
     except OSError as e:
         raise ToolError(f"répertoire de sortie inaccessible : {e}") from e
-    if SORTIE.is_symlink() or not SORTIE.resolve().is_relative_to(RACINE.resolve()):
+    if SORTIE.is_symlink() or not SORTIE.resolve().is_relative_to(racine):
         raise ToolError("répertoire de sortie refusé")
     return SORTIE
 
@@ -387,6 +407,9 @@ def _repertoire_sortie() -> Path:
 def _journaliser(identifiant: str, but: str, sql: str, r: lecture.ResultatLecture) -> None:
     """Chaque exécution laisse une trace : c'est la preuve de la requête derrière le chiffre."""
     try:
+        _repertoire_sortie()
+        if JOURNAL.is_symlink():
+            raise ToolError("journal des requêtes refusé")
         JOURNAL.parent.mkdir(parents=True, exist_ok=True)
         with JOURNAL.open("a", encoding="utf-8") as f:
             f.write(json.dumps({

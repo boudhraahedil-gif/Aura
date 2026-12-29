@@ -4,6 +4,7 @@ export type ChatMessage = {
   id: string
   role: OpenCodeRole
   text: string
+  isComplete?: boolean
 }
 
 export type PermissionRequest = {
@@ -46,29 +47,15 @@ function readText(value: unknown): string {
     .join('\n')
 }
 
-function basicAuthorization(username: string, password: string): string {
-  const bytes = new TextEncoder().encode(`${username}:${password}`)
-  const binary = Array.from(bytes, (byte) => String.fromCharCode(byte)).join('')
-  return `Basic ${btoa(binary)}`
-}
-
 export class OpenCodeClient {
-  private readonly baseUrl: string
-  private readonly authorization: string
-
-  constructor(baseUrl: string, username: string, password: string) {
-    this.baseUrl = baseUrl.trim().replace(/\/+$/, '')
-    this.authorization = basicAuthorization(username, password)
-  }
-
   private async request(path: string, init?: RequestInit): Promise<unknown> {
-    const url = `${this.baseUrl}/api${path}`
-    const response = await fetch(url, {
+    const method = init?.method ?? 'GET'
+    const response = await fetch(`/api${path}`, {
       ...init,
-      credentials: 'omit',
+      credentials: 'include',
       headers: {
-        Authorization: this.authorization,
         ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(method === 'GET' ? {} : { 'X-Aura-Request': '1' }),
         ...init?.headers,
       },
     })
@@ -132,13 +119,17 @@ export class OpenCodeClient {
       '/session/{id}/permission',
     )
     return values.map((value) => {
-      if (!isRecord(value) || typeof value.id !== 'string' || typeof value.action !== 'string') {
+      if (
+        !isRecord(value) ||
+        typeof value.id !== 'string' ||
+        (typeof value.action !== 'string' && typeof value.permission !== 'string')
+      ) {
         throw new Error('Réponse inattendue des demandes d’approbation OpenCode.')
       }
       const metadata = isRecord(value.metadata) ? value.metadata : undefined
       return {
         id: value.id,
-        action: value.action,
+        action: typeof value.action === 'string' ? value.action : String(value.permission),
         ...(metadata ? { metadata: { input: metadata.input } } : {}),
       }
     })
@@ -164,31 +155,66 @@ export class OpenCodeClient {
 
 export function normalizeMessages(values: unknown[]): {
   messages: ChatMessage[]
-  isIdle: boolean
+  idleMessageIds: string[]
 } {
-  const isIdle = values.some((value) => isRecord(value) && value.type === 'idle')
+  const idleMessageIds: string[] = []
   const messages = values
     .map((value, index): ChatMessage | null => {
       if (!isRecord(value)) return null
       const info = isRecord(value.info) ? value.info : undefined
-      const roleValue = value.role ?? info?.role
+      const type = value.type ?? info?.type
+      const messageId = value.id ?? info?.id
+      if (type === 'idle') {
+        if (typeof messageId === 'string') idleMessageIds.push(messageId)
+        if (value.outcome === 'succeeded') return null
+        if (value.outcome === 'failed' || value.outcome === 'interrupted') {
+          return {
+            id: typeof messageId === 'string' ? messageId : `idle-${index}`,
+            role: 'assistant',
+            text:
+              readMessageError(value.error) ||
+              (value.outcome === 'failed'
+                ? 'La génération a échoué.'
+                : 'La génération a été interrompue.'),
+            isComplete: true,
+          }
+        }
+        return null
+      }
+
+      const roleValue =
+        value.role ??
+        info?.role ??
+        (type === 'assistant' || type === 'user' || type === 'system' ? type : undefined)
       if (roleValue !== 'assistant' && roleValue !== 'user' && roleValue !== 'system') {
         return null
       }
 
-      const content = value.content ?? value.parts
+      const content = value.content ?? value.parts ?? value.text
       const text = readText(content).trim()
-      if (!text) return null
+      const messageTime = value.time ?? info?.time
+      const time = isRecord(messageTime) ? messageTime : undefined
+      const isComplete =
+        roleValue === 'assistant' &&
+        (typeof time?.completed === 'number' || typeof time?.completed === 'string')
+      const messageError = value.error ?? info?.error
+      if (!text && !(roleValue === 'assistant' && messageError)) return null
 
-      const messageId = value.id ?? info?.id
       return {
         id: typeof messageId === 'string' ? messageId : `message-${roleValue}-${index}`,
         role: roleValue,
-        text,
+        text: text || readMessageError(messageError) || 'Une erreur est survenue pendant la génération.',
+        ...(roleValue === 'assistant' ? { isComplete } : {}),
       }
     })
     .filter((message): message is ChatMessage => message !== null)
     .reverse()
 
-  return { messages, isIdle }
+  return { messages, idleMessageIds }
+}
+
+function readMessageError(value: unknown): string {
+  if (!isRecord(value)) return ''
+  const message = value.message
+  return typeof message === 'string' ? `Erreur OpenCode : ${message}` : ''
 }
