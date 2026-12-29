@@ -72,6 +72,14 @@ directement le port OpenCode; le frontend parle uniquement au serveur AURA. Les 
 OpenCode et sorties sont isolés sous `donnees/application/`; la mémoire utilise une banque Hindsight
 distincte pour chaque compte.
 
+Pour créer un compte administrateur et un compte utilisateur de démarrage, renseignez les quatre
+variables `AURA_SEED_ADMIN_EMAIL`, `AURA_SEED_ADMIN_PASSWORD`, `AURA_SEED_USER_EMAIL` et
+`AURA_SEED_USER_PASSWORD` dans votre environnement local avant le lancement. Le seed est
+idempotent, marque ces adresses comme vérifiées et ne remplace jamais le mot de passe ou le rôle
+d'un compte existant. Les mots de passe doivent faire au moins 12 caractères; ne les mettez pas
+dans Git. Le rôle admin est stocké et affiché, mais les fonctions de gestion réservées aux admins
+ne sont pas encore implémentées.
+
 `./scripts/demarrer.sh` reste le lanceur historique du serveur OpenCode partagé pour la CLI et les
 évaluations automatisées; ne l’utilisez pas comme serveur de l’application multi-utilisateur.
 Pour arrêter l’application, faites `Ctrl+C` dans le terminal du serveur web; il arrête aussi les

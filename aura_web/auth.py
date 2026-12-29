@@ -42,6 +42,10 @@ class Settings:
     smtp_password: str = ""
     smtp_from: str = ""
     smtp_starttls: bool = True
+    seed_admin_email: str = ""
+    seed_admin_password: str = ""
+    seed_user_email: str = ""
+    seed_user_password: str = ""
 
     @classmethod
     def from_env(cls, root: Path) -> Settings:
@@ -67,6 +71,10 @@ class Settings:
             smtp_password=os.environ.get("AURA_SMTP_PASSWORD", ""),
             smtp_from=os.environ.get("AURA_SMTP_FROM", ""),
             smtp_starttls=os.environ.get("AURA_SMTP_STARTTLS", "true").lower() == "true",
+            seed_admin_email=os.environ.get("AURA_SEED_ADMIN_EMAIL", "").strip(),
+            seed_admin_password=os.environ.get("AURA_SEED_ADMIN_PASSWORD", ""),
+            seed_user_email=os.environ.get("AURA_SEED_USER_EMAIL", "").strip(),
+            seed_user_password=os.environ.get("AURA_SEED_USER_PASSWORD", ""),
         )
 
     @property
@@ -86,6 +94,7 @@ class AuthStore:
                     id TEXT PRIMARY KEY,
                     email TEXT NOT NULL UNIQUE COLLATE NOCASE,
                     password_hash TEXT NOT NULL,
+                    role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user')),
                     email_verified_at TEXT,
                     created_at TEXT NOT NULL
                 );
@@ -111,6 +120,15 @@ class AuthStore:
                 );
                 """
             )
+            columns = {
+                row["name"]
+                for row in connection.execute("PRAGMA table_info(users)").fetchall()
+            }
+            if "role" not in columns:
+                connection.execute(
+                    "ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user' "
+                    "CHECK (role IN ('admin', 'user'))"
+                )
         os.chmod(database, 0o600)
 
     @contextmanager
@@ -150,18 +168,69 @@ class AuthStore:
             )
             return True
 
-    def create_user(self, email: str, password_hash: str) -> str | None:
+    def create_user(
+        self,
+        email: str,
+        password_hash: str,
+        *,
+        role: str = "user",
+        verified: bool = False,
+    ) -> str | None:
+        if role not in {"admin", "user"}:
+            raise ValueError("Rôle de compte invalide.")
         user_id = str(uuid.uuid4())
         now = utc_now()
         try:
             with self.connect() as connection:
                 connection.execute(
-                    "INSERT INTO users(id, email, password_hash, created_at) VALUES(?, ?, ?, ?)",
-                    (user_id, email, password_hash, now),
+                    """
+                    INSERT INTO users(id, email, password_hash, role, email_verified_at, created_at)
+                    VALUES(?, ?, ?, ?, ?, ?)
+                    """,
+                    (user_id, email, password_hash, role, now if verified else None, now),
                 )
         except sqlite3.IntegrityError:
             return None
         return user_id
+
+    def seed_accounts(self, accounts: list[tuple[str, str, str]]) -> None:
+        prepared = []
+        seen_emails: set[str] = set()
+        for email, password, role in accounts:
+            if role not in {"admin", "user"}:
+                raise ValueError("Rôle de compte invalide.")
+            normalized_email, normalized_password = validate_credentials(email, password)
+            if normalized_email in seen_emails:
+                raise ValueError("Les adresses des comptes seed doivent être différentes.")
+            seen_emails.add(normalized_email)
+            prepared.append(
+                (normalized_email, PASSWORD_HASHER.hash(normalized_password), role)
+            )
+
+        now = utc_now()
+        with self.connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            for email, _, role in prepared:
+                existing = connection.execute(
+                    "SELECT role, email_verified_at FROM users WHERE email = ?", (email,)
+                ).fetchone()
+                if existing is not None and existing["role"] != role:
+                    raise RuntimeError(
+                        f"Le compte seed {email!r} existe déjà avec un rôle différent."
+                    )
+                if existing is not None and existing["email_verified_at"] is None:
+                    raise RuntimeError(
+                        f"Le compte seed {email!r} existe mais n’a pas vérifié son adresse."
+                    )
+            for email, password_hash, role in prepared:
+                connection.execute(
+                    """
+                    INSERT INTO users(id, email, password_hash, role, email_verified_at, created_at)
+                    VALUES(?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(email) DO NOTHING
+                    """,
+                    (str(uuid.uuid4()), email, password_hash, role, now, now),
+                )
 
     def get_user_by_email(self, email: str) -> sqlite3.Row | None:
         with self.connect() as connection:
@@ -173,7 +242,7 @@ class AuthStore:
         with self.connect() as connection:
             return connection.execute(
                 """
-                SELECT users.id, users.email
+                SELECT users.id, users.email, users.role
                 FROM web_sessions
                 JOIN users ON users.id = web_sessions.user_id
                 WHERE web_sessions.token_hash = ? AND web_sessions.expires_at > ?

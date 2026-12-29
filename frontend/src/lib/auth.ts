@@ -1,6 +1,7 @@
 export type AuthUser = {
   id: string
   email: string
+  role: 'admin' | 'user'
 }
 
 export type AuthResult = {
@@ -23,11 +24,12 @@ function readUser(value: unknown): AuthUser {
   if (
     !envelope ||
     typeof envelope.id !== 'string' ||
-    typeof envelope.email !== 'string'
+    typeof envelope.email !== 'string' ||
+    (envelope.role !== 'admin' && envelope.role !== 'user')
   ) {
     throw new Error('Réponse inattendue du service AURA.')
   }
-  return { id: envelope.id, email: envelope.email }
+  return { id: envelope.id, email: envelope.email, role: envelope.role }
 }
 
 function readRegistration(value: unknown): RegistrationResult {

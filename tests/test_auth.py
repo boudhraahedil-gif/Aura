@@ -8,6 +8,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from fastapi.testclient import TestClient
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -17,6 +18,7 @@ from aura_web.server import (
     OpenCodeUnavailable,
     build_opencode_environment,
     create_app,
+    seed_configured_accounts,
 )  # noqa: E402
 
 ORIGIN = "http://localhost:5173"
@@ -49,10 +51,13 @@ def make_client(tmp_path, *, dev_verification=True, mailer=None, manager=None):
     return TestClient(app, client=("127.0.0.1", 12345))
 
 
-def register_and_verify(client, email):
+def register_and_verify(client, email, role=None):
+    credentials = {"email": email, "password": PASSWORD}
+    if role is not None:
+        credentials["role"] = role
     response = client.post(
         "/auth/register",
-        json={"email": email, "password": PASSWORD},
+        json=credentials,
         headers=HEADERS,
     )
     assert response.status_code == 202
@@ -64,7 +69,7 @@ def register_and_verify(client, email):
 
 def test_signup_requires_verified_email_and_issues_private_session(tmp_path):
     with make_client(tmp_path) as client:
-        token = register_and_verify(client, "Alice@example.com")
+        token = register_and_verify(client, "Alice@example.com", role="admin")
         assert client.post(
             "/auth/login", json={"email": "alice@example.com", "password": PASSWORD}, headers=HEADERS
         ).status_code == 403
@@ -79,7 +84,10 @@ def test_signup_requires_verified_email_and_issues_private_session(tmp_path):
         assert response.status_code == 200
         assert response.headers["set-cookie"].startswith("aura_session=")
         assert "httponly" in response.headers["set-cookie"].lower()
-        assert client.get("/auth/me").json()["user"]["email"] == "alice@example.com"
+        current_user = client.get("/auth/me").json()["user"]
+        assert current_user["email"] == "alice@example.com"
+        assert current_user["role"] == "user"
+        assert response.json()["user"]["role"] == "user"
 
         store = AuthStore(tmp_path / "private" / "aura.sqlite3")
         session_token = client.cookies.get("aura_session")
@@ -146,6 +154,117 @@ def test_auth_rate_limit_blocks_after_configured_attempts(tmp_path):
     assert store.take_rate_limit("login:client", 2, 900)
     assert store.take_rate_limit("login:client", 2, 900)
     assert not store.take_rate_limit("login:client", 2, 900)
+
+
+def test_seeded_admin_and_user_are_verified_and_seed_is_idempotent(tmp_path):
+    settings = Settings(
+        data_dir=tmp_path / "private",
+        seed_admin_email="Admin@example.test",
+        seed_admin_password="admin-seed-password-123",
+        seed_user_email="analyst@example.test",
+        seed_user_password="user-seed-password-456",
+    )
+    app = create_app(settings, opencode_manager=FakeOpenCodeManager())
+    store = app.state.auth_store
+
+    with store.connect() as connection:
+        users = connection.execute(
+            "SELECT id, email, password_hash, role, email_verified_at FROM users ORDER BY role"
+        ).fetchall()
+    assert [(user["email"], user["role"]) for user in users] == [
+        ("admin@example.test", "admin"),
+        ("analyst@example.test", "user"),
+    ]
+    assert all(user["email_verified_at"] for user in users)
+    assert all(user["password_hash"] not in {"admin-seed-password-123", "user-seed-password-456"} for user in users)
+    original = {user["email"]: (user["id"], user["password_hash"]) for user in users}
+
+    seed_configured_accounts(settings, store)
+    with store.connect() as connection:
+        repeated = connection.execute("SELECT id, email, password_hash FROM users").fetchall()
+    assert {user["email"]: (user["id"], user["password_hash"]) for user in repeated} == original
+
+    with TestClient(app) as client:
+        response = client.post(
+            "/auth/login",
+            json={"email": "admin@example.test", "password": "admin-seed-password-123"},
+            headers=HEADERS,
+        )
+    assert response.status_code == 200
+    assert response.json()["user"]["role"] == "admin"
+
+
+def test_seed_rejects_partial_configuration_and_duplicate_emails(tmp_path):
+    store = AuthStore(tmp_path / "private" / "aura.sqlite3")
+    partial = Settings(
+        data_dir=tmp_path / "private",
+        seed_admin_email="admin@example.test",
+    )
+    with pytest.raises(RuntimeError, match="renseignez les quatre"):
+        seed_configured_accounts(partial, store)
+
+    duplicate = Settings(
+        data_dir=tmp_path / "private",
+        seed_admin_email="same@example.test",
+        seed_admin_password="admin-seed-password-123",
+        seed_user_email="SAME@example.test",
+        seed_user_password="user-seed-password-456",
+    )
+    with pytest.raises(RuntimeError, match="adresses"):
+        seed_configured_accounts(duplicate, store)
+    with store.connect() as connection:
+        assert connection.execute("SELECT count(*) FROM users").fetchone()[0] == 0
+
+
+def test_seed_refuses_to_promote_existing_account_or_replace_password(tmp_path):
+    store = AuthStore(tmp_path / "private" / "aura.sqlite3")
+    user_id = store.create_user(
+        "admin@example.test",
+        "existing-password-hash",
+        role="user",
+        verified=True,
+    )
+    with pytest.raises(RuntimeError, match="rôle différent"):
+        store.seed_accounts(
+            [
+                ("admin@example.test", "admin-seed-password-123", "admin"),
+                ("analyst@example.test", "user-seed-password-456", "user"),
+            ]
+        )
+    with store.connect() as connection:
+        users = connection.execute(
+            "SELECT id, email, password_hash, role FROM users"
+        ).fetchall()
+    assert [(user["id"], user["email"], user["password_hash"], user["role"]) for user in users] == [
+        (user_id, "admin@example.test", "existing-password-hash", "user")
+    ]
+
+
+def test_existing_auth_database_gets_user_role_migration(tmp_path):
+    database = tmp_path / "private" / "aura.sqlite3"
+    database.parent.mkdir()
+    with sqlite3.connect(database) as connection:
+        connection.execute(
+            """
+            CREATE TABLE users (
+                id TEXT PRIMARY KEY,
+                email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                password_hash TEXT NOT NULL,
+                email_verified_at TEXT,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        connection.execute(
+            "INSERT INTO users VALUES('legacy-id', 'old@example.test', 'hash', 'verified', 'created')"
+        )
+
+    store = AuthStore(database)
+    with store.connect() as connection:
+        migrated = connection.execute(
+            "SELECT role FROM users WHERE id = 'legacy-id'"
+        ).fetchone()
+    assert migrated["role"] == "user"
 
 
 def test_opencode_environment_keeps_email_and_master_secrets_out(tmp_path, monkeypatch):

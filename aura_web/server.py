@@ -231,6 +231,7 @@ def create_app(
     if settings.dev_verification and settings.bind_host not in {"127.0.0.1", "localhost", "::1"}:
         raise RuntimeError("Le lien de vérification local exige une écoute sur localhost.")
     auth_store = store or AuthStore(settings.database)
+    seed_configured_accounts(settings, auth_store)
     manager = opencode_manager or OpenCodeManager(settings)
 
     @asynccontextmanager
@@ -289,7 +290,7 @@ def create_app(
 
     @app.get("/auth/me")
     def get_current_user(user=Depends(current_user)):
-        return {"user": {"id": user["id"], "email": user["email"]}}
+        return {"user": public_user(user)}
 
     @app.post("/auth/register", status_code=202)
     def register(credentials: Credentials, request: Request):
@@ -365,7 +366,7 @@ def create_app(
             samesite="lax",
             path="/",
         )
-        return {"user": {"id": user["id"], "email": user["email"]}}
+        return {"user": public_user(user)}
 
     @app.post("/auth/logout", status_code=204)
     async def logout(request: Request, user=Depends(current_user)):
@@ -435,6 +436,35 @@ def create_app(
         )
 
     return app
+
+
+def seed_configured_accounts(settings: Settings, store: AuthStore) -> None:
+    configured = (
+        settings.seed_admin_email,
+        settings.seed_admin_password,
+        settings.seed_user_email,
+        settings.seed_user_password,
+    )
+    if not any(configured):
+        return
+    if not all(configured):
+        raise RuntimeError(
+            "Pour seed les comptes, renseignez les quatre variables "
+            "AURA_SEED_ADMIN_EMAIL/PASSWORD et AURA_SEED_USER_EMAIL/PASSWORD."
+        )
+    try:
+        store.seed_accounts(
+            [
+                (settings.seed_admin_email, settings.seed_admin_password, "admin"),
+                (settings.seed_user_email, settings.seed_user_password, "user"),
+            ]
+        )
+    except ValueError as error:
+        raise RuntimeError(f"Configuration invalide des comptes seed : {error}") from error
+
+
+def public_user(user) -> dict[str, str]:
+    return {"id": user["id"], "email": user["email"], "role": user["role"]}
 
 
 app = create_app()

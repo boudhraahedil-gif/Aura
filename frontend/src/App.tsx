@@ -362,6 +362,9 @@ function App() {
               <span className="hidden max-w-48 truncate text-xs text-muted-foreground sm:block">
                 {authUser.email}
               </span>
+              <span className="hidden rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-medium text-primary md:inline">
+                {authUser.role === 'admin' ? 'Administrateur' : 'Utilisateur'}
+              </span>
               <Button
                 variant="outline"
                 size="sm"

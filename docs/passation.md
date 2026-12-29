@@ -20,12 +20,17 @@ backend écoute sur localhost. Pour tout déploiement externe, désactiver ce mo
 SMTP, HTTPS et l'origine web. Le serveur OpenCode historique reste celui de `demarrer.sh` pour
 la CLI et l'évaluation; le frontend ne l'utilise plus.
 
+Le seed initial optionnel accepte `AURA_SEED_ADMIN_EMAIL/PASSWORD` et
+`AURA_SEED_USER_EMAIL/PASSWORD`. Il crée les deux comptes vérifiés au démarrage de l'API et ne
+remplace pas de compte existant; les rôles admin/user sont stockés et affichés, sans interface
+admin dédiée à ce stade.
+
 Chaque compte reçoit son propre processus OpenCode, son `HOME`/stockage, ses sorties et son
 identifiant de banque Hindsight. Les processus n'héritent pas des secrets SMTP ni de la clé
 maître du fournisseur; seul le jeton local LiteLLM leur est transmis. Le fichier de comptes et
 les données privées sont sous `donnees/application/` (ignoré par Git).
 
-Vérifications de cette livraison : `checks/verifier.py` (75 tests) et les 6 tests frontend
+Vérifications de cette livraison : `checks/verifier.py` (79 tests) et les 6 tests frontend
 passent; lint, build TypeScript et test de lancement des processus OpenCode isolés passent aussi.
 L'évaluation du modèle n'a pas pu être lancée : `OPENCODE_SERVER_PASSWORD` est absent de
 l'environnement. SMTP réel et recette navigateur sur un modèle réel restent à valider.

@@ -17,7 +17,7 @@ test('register, verify and login use the same-origin session API', async () => {
       return Response.json({ message: 'Adresse vérifiée.' })
     }
     if (String(url) === '/auth/login') {
-      return Response.json({ user: { id: 'user-1', email: 'aura@example.com' } })
+      return Response.json({ user: { id: 'user-1', email: 'aura@example.com', role: 'admin' } })
     }
     throw new Error(`Unexpected request: ${url}`)
   }
@@ -27,7 +27,7 @@ test('register, verify and login use the same-origin session API', async () => {
     assert.match(registration.devVerificationUrl, /token=opaque-token/)
     assert.equal((await verifyEmail('opaque-token')).message, 'Adresse vérifiée.')
     assert.deepEqual(await login('aura@example.com', 'long-enough-password'), {
-      user: { id: 'user-1', email: 'aura@example.com' },
+      user: { id: 'user-1', email: 'aura@example.com', role: 'admin' },
     })
 
     assert.deepEqual(
