@@ -15,6 +15,8 @@ set -a; source .secrets/hindsight.env; set +a
 set -a; source .env; set +a
 
 HINDSIGHT_PORT="${HINDSIGHT_PORT:-8888}"
+DB_STARTUP_TIMEOUT="${HINDSIGHT_DB_STARTUP_TIMEOUT:-120}"
+API_STARTUP_TIMEOUT="${HINDSIGHT_API_STARTUP_TIMEOUT:-300}"
 export HINDSIGHT_API_HOST=127.0.0.1
 export HINDSIGHT_API_PORT="$HINDSIGHT_PORT"
 export HINDSIGHT_API_DATABASE_URL="postgresql://hindsight:${HINDSIGHT_DB_PASSWORD}@127.0.0.1:5433/hindsight"
@@ -30,15 +32,17 @@ export HINDSIGHT_API_WORKER_ID=hindsight-local
 export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
 
 docker compose -f deploiement/hindsight.compose.yml up -d
-for _ in $(seq 1 60); do
+for _ in $(seq 1 "$DB_STARTUP_TIMEOUT"); do
   docker exec hindsight-db pg_isready -U hindsight -d hindsight > /dev/null 2>&1 && break
   sleep 1
 done
+docker exec hindsight-db pg_isready -U hindsight -d hindsight > /dev/null 2>&1 \
+  || { echo "PostgreSQL Hindsight n’est pas prêt." >&2; exit 1; }
 
 # setsid : le service survit à la fin du shell qui l'a lancé.
 setsid nohup hindsight-api --port "$HINDSIGHT_PORT" > .journaux/hindsight.log 2>&1 &
 echo $! > .journaux/hindsight.pid
-for _ in $(seq 1 120); do
+for _ in $(seq 1 "$API_STARTUP_TIMEOUT"); do
   curl -sf "http://127.0.0.1:${HINDSIGHT_PORT}/health" > /dev/null && break
   sleep 1
 done

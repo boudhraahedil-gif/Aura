@@ -7,6 +7,26 @@ aucune n'est estimée.
 
 État actualisé le 08/12/2026; voir l'historique Git pour les commits fonctionnels.
 
+## Addendum — lancement unifié et PWA (29/12/2026)
+
+`./scripts/demarrer-app.sh` est le point d'entrée unique : il construit l'interface avec le service
+worker PWA, démarre LiteLLM si nécessaire, assure la disponibilité de PostgreSQL/Hindsight, puis
+lance l'API AURA qui sert aussi les fichiers statiques compilés. L'URL locale est
+`http://127.0.0.1:8000`; `/health` vérifie l'API. Le script contrôle les états de santé et arrête
+avec `Ctrl+C` les seuls processus qu'il a lancés. Les sessions OpenCode sont toujours créées par
+utilisateur, à la première requête.
+
+Le service worker précache uniquement l'interface et ses assets; les routes `/api` et `/auth` ne
+sont jamais mises en cache. L'installation est proposée par le bouton du frontend lorsqu'elle est
+disponible dans le navigateur. Le shell reste accessible hors ligne, mais l'authentification et les
+données exigent le réseau.
+
+Validation : build PWA, lint, 6 tests frontend, 79 vérifications backend, intégration locale
+statique/API et PDF de recette (4 pages) réussis. Le lancement complet et l'E2E navigateur restent
+à vérifier après configuration de `OPENCODE_API_KEY` dans `.env`; le lanceur a refusé de démarrer
+sans cette clé. L'évaluation du modèle est également bloquée car `OPENCODE_SERVER_PASSWORD` n'est
+pas défini dans l'environnement. Le fichier `.env` n'a pas été lu.
+
 ## Addendum — comptes AURA et interface web (29/12/2026)
 
 L'interface React/Vite dispose désormais d'une landing page et des parcours d'inscription,
@@ -14,11 +34,11 @@ vérification d'adresse et connexion. Le service FastAPI (`aura_web/server.py`) 
 comptes et les sessions dans SQLite, hache les mots de passe avec Argon2, limite les tentatives
 et protège les mutations par cookie HttpOnly et vérification d'origine.
 
-Lancer l'application multi-utilisateur avec `./scripts/demarrer-app.sh`, puis `cd frontend &&
-npm run dev`. En local, le lien de vérification est retourné à l'interface uniquement si le
-backend écoute sur localhost. Pour tout déploiement externe, désactiver ce mode et configurer
-SMTP, HTTPS et l'origine web. Le serveur OpenCode historique reste celui de `demarrer.sh` pour
-la CLI et l'évaluation; le frontend ne l'utilise plus.
+Lancer l'application multi-utilisateur et la PWA avec la seule commande `./scripts/demarrer-app.sh`.
+En local, le lien de vérification est retourné à l'interface uniquement si le backend écoute sur
+localhost. Pour tout déploiement externe, désactiver ce mode et configurer SMTP, HTTPS et l'origine
+web. Le serveur OpenCode historique reste celui de `demarrer.sh` pour la CLI et l'évaluation; le
+frontend ne l'utilise plus.
 
 Le seed initial optionnel accepte `AURA_SEED_ADMIN_EMAIL/PASSWORD` et
 `AURA_SEED_USER_EMAIL/PASSWORD`. Il crée les deux comptes vérifiés au démarrage de l'API et ne
@@ -67,10 +87,8 @@ vient du nombre d'appels d'outils que le modèle choisit, pas de la longueur des
 # 1. dépendances (une fois)
 uv venv --python 3.12 .venv && uv pip install -p .venv -r requirements.txt
 
-# 2. interface multi-utilisateur (application)
+# 2. interface multi-utilisateur (application, API et PWA)
 ./scripts/demarrer-app.sh
-# Dans un autre terminal :
-cd frontend && npm run dev
 
 # 3. chaîne OpenCode historique (CLI/évaluation uniquement)
 ./scripts/demarrer.sh
@@ -89,9 +107,10 @@ LITELLM_URL="http://127.0.0.1:4000/v1" .venv/bin/python scripts/rapport.py
 
 Le PDF de recette manuelle est produit séparément par `.venv/bin/python scripts/recette_pdf.py`.
 
-`OPENCODE_API_KEY` doit être dans `.env` : depuis le 24/11, `scripts/demarrer.sh` refuse de
-démarrer sans elle (`: "${OPENCODE_API_KEY:?…}"`). Le fichier `.env` n'est jamais lu, affiché ni
-écrit par un agent — c'est à la personne qui détient la clé de l'y mettre.
+Copier `.env.example` vers `.env` et renseigner `OPENCODE_API_KEY` (clé OpenCode Go) ainsi que
+`OPENCODE_SERVER_PASSWORD`. `scripts/demarrer-app.sh` et `scripts/demarrer.sh` refusent de démarrer
+sans `OPENCODE_API_KEY`. Le fichier `.env` n'est jamais lu, affiché ni écrit par un agent : c'est à
+la personne qui détient la clé de l'y mettre.
 
 État des services au moment de la passation : LiteLLM (pid 45184) et OpenCode (pid 45384)
 tournent, Postgres `hindsight-db` écoute sur 5433, **mais Hindsight ne répond plus sur 8888**.
@@ -103,7 +122,7 @@ Relancer avec `./scripts/demarrer-hindsight.sh` si la mémoire longue est néces
 |---|---|
 | `outils/serveur.py` | serveur MCP ; schéma, requêtes en lecture seule, réponse chiffrée vérifiée, graphique, note et mémoire |
 | `aura_web/` | comptes SQLite, vérification e-mail, cookies de session et passerelle OpenCode par utilisateur |
-| `scripts/demarrer-app.sh` | lance LiteLLM et le service web authentifié (sans serveur OpenCode partagé) |
+| `scripts/demarrer-app.sh` | construit/sert le frontend, puis lance LiteLLM, PostgreSQL/Hindsight et l'API authentifiée (sans serveur OpenCode partagé) |
 | `outils/lecture.py` | exécution SQL verrouillée : `sqlglot` (un seul SELECT), ouverture `mode=ro`, authorizer SQLite, plafonds 200 lignes / 2 s ; `RefusLecture` |
 | `scripts/serveur-mcp.mjs` | lance le serveur avec le python du venv, quel que soit l'OS |
 | `opencode.json` | fournisseur `projet` (LiteLLM), agent `assistant`, agent `title`, permissions (refus par défaut, seuls `projet_*` autorisés) |

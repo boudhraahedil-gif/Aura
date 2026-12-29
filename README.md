@@ -24,13 +24,13 @@ Un système agentique configuré sur OpenCode :
 | Interface | interface web d'OpenCode, puis l'interface du projet (React, assistant-ui) |
 
 ## Installer
-Prérequis : Python 3.12, Node 22, git, `uv`.
+Prérequis : Python 3.12, Node 22/npm, Docker Compose, git et `uv`.
 
 ```
 npm install -g @opencode/cli@2.2.5
 uv tool install "litellm[proxy]==1.109.1"
 uv venv .venv && uv pip install -p .venv -r requirements.txt
-cp .env.example .env        # renseigner GROQ_API_KEY et OPENCODE_SERVER_PASSWORD
+cp .env.example .env        # renseigner OPENCODE_API_KEY et OPENCODE_SERVER_PASSWORD
 ```
 
 ## Lancer
@@ -45,25 +45,18 @@ Pour converser avec l'agent : interface web d'OpenCode sur `http://127.0.0.1:409
 (utilisateur `opencode`, mot de passe de `.env`), ou `opencode` dans un terminal ouvert à la racine.
 
 ## Interface web AURA
-Pour utiliser les comptes AURA et les espaces privés, démarrez le serveur web (il lance LiteLLM,
-mais **pas** le serveur OpenCode partagé utilisé par la CLI et les évaluations) :
+Une seule commande construit la PWA puis démarre LiteLLM, PostgreSQL/Hindsight et le serveur AURA
+(les instances OpenCode privées sont lancées à la première requête de chaque compte) :
 
 ```
 ./scripts/demarrer-app.sh
 ```
 
-Dans un autre terminal, lancez le frontend :
-
-```
-cd frontend
-npm install
-npm run dev
-```
-
-Ouvrez `http://localhost:5173`, créez un compte et utilisez le lien de vérification affiché en
-mode local. Connectez-vous ensuite avec l’adresse e-mail et le mot de passe choisis. Le serveur
-crée un processus OpenCode et un répertoire privé par compte; les mots de passe sont hachés et la
-session navigateur utilise un cookie HttpOnly.
+Ouvrez `http://127.0.0.1:8000`, créez un compte et utilisez le lien de vérification affiché en mode
+local. Connectez-vous ensuite avec l’adresse e-mail et le mot de passe choisis. Le serveur crée un
+processus OpenCode et un répertoire privé par compte; les mots de passe sont hachés et la session
+navigateur utilise un cookie HttpOnly. L’application peut être installée depuis le navigateur et
+son shell est disponible hors ligne; les API et les données de compte ne sont jamais mises en cache.
 
 Le mode de vérification local est réservé à une écoute `127.0.0.1`/`localhost`. Avant toute
 exposition réseau, configurez SMTP (`AURA_AUTH_DEV_MODE=false`, `AURA_SMTP_*`), `AURA_WEB_ORIGIN`,
@@ -80,10 +73,9 @@ d'un compte existant. Les mots de passe doivent faire au moins 12 caractères; n
 dans Git. Le rôle admin est stocké et affiché, mais les fonctions de gestion réservées aux admins
 ne sont pas encore implémentées.
 
-`./scripts/demarrer.sh` reste le lanceur historique du serveur OpenCode partagé pour la CLI et les
-évaluations automatisées; ne l’utilisez pas comme serveur de l’application multi-utilisateur.
-Pour arrêter l’application, faites `Ctrl+C` dans le terminal du serveur web; il arrête aussi les
-processus OpenCode privés.
+Le lanceur vérifie l’état de santé des composants et arrête les processus qu’il a démarrés à la
+fermeture avec `Ctrl+C`. `./scripts/demarrer.sh` reste le lanceur historique du serveur OpenCode
+partagé pour la CLI et les évaluations automatisées.
 La recette navigateur est décrite dans [docs/recette-manuelle.md](./docs/recette-manuelle.md);
 recréez son PDF avec `.venv/bin/python scripts/recette_pdf.py`.
 

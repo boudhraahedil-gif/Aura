@@ -13,6 +13,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { InstallAppButton } from '@/components/InstallAppButton'
 import {
   login,
   register,
@@ -113,9 +114,12 @@ export function AuthPage({ onAuthenticated, serviceError }: AuthPageProps) {
             </span>
             <span className="text-lg font-semibold tracking-tight">AURA</span>
           </a>
-          <div className="hidden items-center gap-2 text-sm text-muted-foreground sm:flex">
-            <ShieldCheck className="size-4 text-primary" />
-            Un espace privé pour chaque compte
+          <div className="flex items-center gap-3">
+            <InstallAppButton />
+            <div className="hidden items-center gap-2 text-sm text-muted-foreground sm:flex">
+              <ShieldCheck className="size-4 text-primary" />
+              Un espace privé pour chaque compte
+            </div>
           </div>
         </header>
 

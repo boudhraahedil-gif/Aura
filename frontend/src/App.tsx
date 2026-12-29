@@ -27,6 +27,7 @@ import {
 import ReactMarkdown from 'react-markdown'
 import { Button } from '@/components/ui/button'
 import { AuthPage } from '@/components/AuthPage'
+import { InstallAppButton } from '@/components/InstallAppButton'
 import { getCurrentUser, logout, type AuthUser } from '@/lib/auth'
 import {
   OpenCodeClient,
@@ -359,6 +360,7 @@ function App() {
                 <ShieldCheck className="size-3.5 text-primary" />
                 Données protégées
               </div>
+              <InstallAppButton />
               <span className="hidden max-w-48 truncate text-xs text-muted-foreground sm:block">
                 {authUser.email}
               </span>

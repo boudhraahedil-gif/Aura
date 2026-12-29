@@ -8,25 +8,20 @@ les contrôles déterministes, ni l'évaluation automatisée du modèle.
 
 1. Vérifier que les dépendances sont installées (une seule fois) :
    ```bash
-   cd frontend
-   npm install
+   uv venv --python 3.12 .venv
+   uv pip install -p .venv -r requirements.txt
    ```
 2. Configurer `.env` sans copier de secrets dans les notes de recette. Pour le test local,
    conserver `AURA_AUTH_DEV_MODE=true` et `AURA_BIND_HOST=127.0.0.1`.
-3. Dans un terminal à la racine du dépôt, démarrer l’application :
+3. Depuis la racine du dépôt, construire et démarrer toute la pile :
    ```bash
    ./scripts/demarrer-app.sh
    ```
-4. Dans un autre terminal :
-   ```bash
-   cd frontend
-   npm run dev
-   ```
-5. Ouvrir `http://localhost:5173`, créer un compte avec un mot de passe de 12 caractères
+4. Ouvrir `http://127.0.0.1:8000`, créer un compte avec un mot de passe de 12 caractères
    minimum, puis utiliser le lien de vérification local affiché.
-6. Utiliser les références chiffrées de Chinook ci-dessous pour comparer les réponses.
+5. Utiliser les références chiffrées de Chinook ci-dessous pour comparer les réponses.
    Les montants peuvent être formatés avec une virgule ou un point décimal.
-7. Ne pas inscrire de mot de passe, lien de vérification, cookie ou clé dans ce document,
+6. Ne pas inscrire de mot de passe, lien de vérification, cookie ou clé dans ce document,
    les captures, ni les résultats.
 
 Renseigner pour chaque exécution : **date**, **version/commit**, **navigateur**,
@@ -61,6 +56,8 @@ Ne pas marquer un test comme réussi s'il n'a pas été exécuté.
 | UI-22 | P1 | Après déconnexion, tenter une requête `GET /api/session` puis une requête `POST /api/session`. | Les deux requêtes sont refusées avec HTTP 401; le cookie de session est HttpOnly et supprimé à la déconnexion. |
 | UI-23 | P1 | Démarrer le backend avec `AURA_AUTH_DEV_MODE=false` et sans SMTP, puis s'inscrire. | L'inscription affiche une erreur explicite de configuration d'e-mail; aucun lien/token de vérification n'est renvoyé au navigateur. |
 | UI-24 | P1 | Après connexion, inspecter `localStorage`, `sessionStorage` et les cookies du site sans copier de valeur secrète. | Aucun mot de passe ni identifiant Basic Auth n'est stocké côté navigateur; seul le cookie de session HttpOnly est présent. |
+| UI-25 | P1 | Lancer `./scripts/demarrer-app.sh` depuis un environnement arrêté puis ouvrir la page d'accueil et `/health`. | Une seule commande démarre LiteLLM, PostgreSQL/Hindsight, le build PWA et l'API; `/health` répond `{"status":"ok"}` et la page d'accueil s'affiche. `Ctrl+C` arrête les processus que le script a démarrés. |
+| UI-26 | P1 | Dans un navigateur compatible, installer AURA, ouvrir l'application installée, puis couper la connexion réseau. | L'application et les assets déjà chargés restent disponibles comme shell; l'authentification et les requêtes de données signalent explicitement l'indisponibilité réseau. Aucun appel `/api` ou `/auth` n'est servi depuis un cache. |
 
 ## Références numériques Chinook
 

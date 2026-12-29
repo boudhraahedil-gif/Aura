@@ -26,7 +26,7 @@ VERIFICATION_LIFETIME = timedelta(hours=24)
 @dataclass(frozen=True)
 class Settings:
     data_dir: Path
-    web_origin: str = "http://localhost:5173"
+    web_origin: str = "http://127.0.0.1:8000"
     allowed_origins: tuple[str, ...] = (
         "http://localhost:5173",
         "http://127.0.0.1:5173",
@@ -50,7 +50,7 @@ class Settings:
     @classmethod
     def from_env(cls, root: Path) -> Settings:
         origins = os.environ.get("AURA_ALLOWED_ORIGINS", "")
-        web_origin = os.environ.get("AURA_WEB_ORIGIN", "http://localhost:5173").rstrip("/")
+        web_origin = os.environ.get("AURA_WEB_ORIGIN", "http://127.0.0.1:8000").rstrip("/")
         allowed_origins = tuple(
             origin.strip().rstrip("/")
             for origin in (origins.split(",") if origins else cls.allowed_origins)

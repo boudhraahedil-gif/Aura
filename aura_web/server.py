@@ -16,6 +16,9 @@ import httpx
 from argon2 import exceptions as argon2_errors
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from pydantic import BaseModel, Field
+from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.staticfiles import StaticFiles
+from starlette.types import Scope
 
 from aura_web.auth import (
     AuthStore,
@@ -48,6 +51,16 @@ class EmailAddress(BaseModel):
 
 class OpenCodeUnavailable(Exception):
     pass
+
+
+class SpaStaticFiles(StaticFiles):
+    async def get_response(self, path: str, scope: Scope):
+        try:
+            return await super().get_response(path, scope)
+        except StarletteHTTPException as error:
+            if error.status_code != 404:
+                raise
+            return await super().get_response("index.html", scope)
 
 
 class OpenCodeManager:
@@ -244,6 +257,10 @@ def create_app(
     app.state.opencode_manager = manager
     app.state.settings = settings
 
+    @app.get("/health")
+    def health():
+        return {"status": "ok"}
+
     def check_same_origin(request: Request) -> None:
         origin = request.headers.get("origin", "").rstrip("/")
         if (
@@ -434,6 +451,10 @@ def create_app(
             status_code=upstream.status_code,
             headers=response_headers,
         )
+
+    frontend_dist = ROOT / "frontend" / "dist"
+    if (frontend_dist / "index.html").is_file():
+        app.mount("/", SpaStaticFiles(directory=frontend_dist, html=True), name="frontend")
 
     return app
 
