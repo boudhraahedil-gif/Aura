@@ -40,7 +40,13 @@ function readText(value: unknown): string {
 
   return value
     .map((part) => {
-      if (!isRecord(part) || typeof part.text !== 'string') return ''
+      if (
+        !isRecord(part) ||
+        typeof part.text !== 'string' ||
+        (typeof part.type === 'string' && part.type !== 'text')
+      ) {
+        return ''
+      }
       return part.text
     })
     .filter(Boolean)

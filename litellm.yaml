@@ -1,37 +1,14 @@
-# Fournisseurs du modèle, derrière une seule adresse locale (http://127.0.0.1:4000).
-# L'agent ne connaît que les alias « principal » et « rapide » : changer de fournisseur se fait ici.
-#
-# Le 24/11/2026, Groq gratuit (gpt-oss-120b) a été abandonné : son quota de quelques milliers de
-# jetons par minute imposait près d'une minute d'attente par question et coupait les évaluations.
-# Les modèles passent par l'offre OpenCode Go, qui les sert sans limite de débit ; elle exige un
-# en-tête x-opencode-session, d'où le session fixe ci-dessous. Clé : OPENCODE_API_KEY.
+# LiteLLM expose les alias « principal » et « rapide » à OpenCode.
+# Fournisseur Groq ; la clé est lue depuis l'environnement et ne doit jamais être inscrite ici.
 model_list:
   - model_name: principal
     litellm_params:
-      model: openai/deepseek-v4.1-flash
-      api_base: https://opencode.ai/inference/go/v1
-      api_key: os.environ/OPENCODE_API_KEY
-      extra_headers: { "x-opencode-session": "ses_litellm_aura" }
+      model: groq/openai/gpt-oss-120b
+      api_key: os.environ/GROQ_API_KEY
   - model_name: rapide
     litellm_params:
-      model: openai/mimo-v2.6-flash
-      api_base: https://opencode.ai/inference/go/v1
-      api_key: os.environ/OPENCODE_API_KEY
-      extra_headers: { "x-opencode-session": "ses_litellm_aura" }
-  # Secours Groq, commenté : quota gratuit de quelques milliers de jetons par minute.
-  # - model_name: groq-principal
-  #   litellm_params:
-  #     model: groq/openai/gpt-oss-120b
-  #     api_key: os.environ/GROQ_API_KEY
-  # Secours Groq (quota gratuit : quelques milliers de jetons par minute et par modèle).
-  # - model_name: groq-principal
-  #   litellm_params:
-  #     model: groq/openai/gpt-oss-120b
-  #     api_key: os.environ/GROQ_API_KEY
-  # - model_name: groq-rapide
-  #   litellm_params:
-  #     model: groq/openai/gpt-oss-20b
-  #     api_key: os.environ/GROQ_API_KEY
+      model: groq/openai/gpt-oss-20b
+      api_key: os.environ/GROQ_API_KEY
 
 # Pas de repli automatique : un repli multiplie les tentatives sur les requêtes annexes d'OpenCode
 # et retarde chaque session. Si un fournisseur tombe, changer l'alias ci-dessus est explicite.

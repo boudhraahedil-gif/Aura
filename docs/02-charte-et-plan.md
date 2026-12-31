@@ -32,7 +32,7 @@ semaine 5).
 
 | Couche | Rôle | Fichier |
 |---|---|---|
-| Modèle | `deepseek-v4.1-flash` via OpenCode Go, alias `principal` ; `rapide` pour les tâches courtes | `litellm.yaml` |
+| Modèle | Groq `gpt-oss-120b`, alias `principal` ; Groq `gpt-oss-20b` pour les tâches courtes (`rapide`) | `litellm.yaml` |
 | Fournisseur | LiteLLM `127.0.0.1:4000`, clé maître, alias seulement | `litellm.yaml` |
 | Harnais | OpenCode 2.2.5, agent `assistant`, permissions deny-by-default | `opencode.json` |
 | Outils | serveur MCP Python, entrées/sorties Pydantic, `ToolError` lisible | `outils/serveur.py` |

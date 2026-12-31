@@ -5,7 +5,25 @@ travail, comment le lancer, ce qui a coûté cher à découvrir, et ce qui reste
 Toutes les mesures citées viennent de `evals/resultats/` et des traces de `.journaux/` ;
 aucune n'est estimée.
 
-État actualisé le 08/12/2026; voir l'historique Git pour les commits fonctionnels.
+État actualisé le 31/12/2026; voir l'historique Git pour les commits fonctionnels.
+
+## Addendum — bascule du fournisseur vers Groq (31/12/2026)
+
+LiteLLM utilise désormais `GROQ_API_KEY` et les alias `principal` (Groq `gpt-oss-120b`) et
+`rapide` (Groq `gpt-oss-20b`). La clé reste dans `.env`, qui n'est jamais lu ni modifié par les
+agents. Les deux lanceurs vérifient la présence de `GROQ_API_KEY`; OpenCode continue d'utiliser
+LiteLLM avec sa clé locale `LITELLM_KEY`.
+
+Validation : 79 vérifications backend, 7 tests frontend, lint, build PWA et santé de LiteLLM,
+Hindsight et AURA réussis. E2E navigateur : inscription, vérification locale, connexion,
+déconnexion et refus des API après déconnexion réussis. Les outils MCP ont retourné les 25 genres
+et le comptage de 59 clients avec identifiant de requête validé. Sur le comptage, le modèle a
+d'abord produit des appels `rediger_reponse` invalides avant de réussir; le résultat final validé
+est cité. Le frontend filtre maintenant les parties `reasoning` du modèle.
+
+L'évaluation complète (23 cas, k=3) reste à exécuter avec `OPENCODE_SERVER_PASSWORD` fourni dans
+l'environnement. Les résultats antérieurs à cette bascule décrivent l'ancien fournisseur et ne
+valident pas les modèles Groq.
 
 ## Addendum — lancement unifié et PWA (29/12/2026)
 
@@ -21,11 +39,9 @@ sont jamais mises en cache. L'installation est proposée par le bouton du fronte
 disponible dans le navigateur. Le shell reste accessible hors ligne, mais l'authentification et les
 données exigent le réseau.
 
-Validation : build PWA, lint, 6 tests frontend, 79 vérifications backend, intégration locale
-statique/API et PDF de recette (4 pages) réussis. Le lancement complet et l'E2E navigateur restent
-à vérifier après configuration de `OPENCODE_API_KEY` dans `.env`; le lanceur a refusé de démarrer
-sans cette clé. L'évaluation du modèle est également bloquée car `OPENCODE_SERVER_PASSWORD` n'est
-pas défini dans l'environnement. Le fichier `.env` n'a pas été lu.
+Validation initiale (avant le changement de fournisseur) : build PWA, lint, 6 tests frontend,
+79 vérifications backend, intégration locale statique/API et PDF de recette (4 pages) réussis.
+Le lancement complet et l'E2E navigateur restent à vérifier avec un fournisseur configuré.
 
 ## Addendum — comptes AURA et interface web (29/12/2026)
 
@@ -107,10 +123,10 @@ LITELLM_URL="http://127.0.0.1:4000/v1" .venv/bin/python scripts/rapport.py
 
 Le PDF de recette manuelle est produit séparément par `.venv/bin/python scripts/recette_pdf.py`.
 
-Copier `.env.example` vers `.env` et renseigner `OPENCODE_API_KEY` (clé OpenCode Go) ainsi que
+Copier `.env.example` vers `.env` et renseigner `GROQ_API_KEY` ainsi que
 `OPENCODE_SERVER_PASSWORD`. `scripts/demarrer-app.sh` et `scripts/demarrer.sh` refusent de démarrer
-sans `OPENCODE_API_KEY`. Le fichier `.env` n'est jamais lu, affiché ni écrit par un agent : c'est à
-la personne qui détient la clé de l'y mettre.
+sans `GROQ_API_KEY`. Le fichier `.env` n'est jamais lu, affiché ni écrit par un agent : c'est à la
+personne qui détient la clé de l'y mettre.
 
 État des services au moment de la passation : LiteLLM (pid 45184) et OpenCode (pid 45384)
 tournent, Postgres `hindsight-db` écoute sur 5433, **mais Hindsight ne répond plus sur 8888**.
@@ -127,7 +143,7 @@ Relancer avec `./scripts/demarrer-hindsight.sh` si la mémoire longue est néces
 | `scripts/serveur-mcp.mjs` | lance le serveur avec le python du venv, quel que soit l'OS |
 | `opencode.json` | fournisseur `projet` (LiteLLM), agent `assistant`, agent `title`, permissions (refus par défaut, seuls `projet_*` autorisés) |
 | `.agents/skills/` | consignes spécialisées SQL Chinook et provenance des réponses |
-| `litellm.yaml` | alias `principal` (`deepseek-v4.1-flash`) et `rapide` (`mimo-v2.6-flash`) sur OpenCode Go |
+| `litellm.yaml` | alias Groq `principal` (`gpt-oss-120b`) et `rapide` (`gpt-oss-20b`) |
 | `evals/cas.jsonl` | 23 cas G4 : questions, valeurs, citations, refus, données hors période et approbations |
 | `evals/reference.py` | recalcule sans modèle les lignes de référence de 19 cas depuis la base en lecture seule |
 | `evals/evaluer.py` | harnais : `Limiteur`, reprise des 429, `QuotaJournalier`, `--tpm`, `--k` |
@@ -139,10 +155,9 @@ Relancer avec `./scripts/demarrer-hindsight.sh` si la mémoire longue est néces
 
 ## 5. Ce qui a coûté cher à découvrir — à ne pas refaire
 
-1. **OpenCode Go exige `x-opencode-session`.** Sans cet en-tête, l'endpoint
-   `https://opencode.ai/inference/go/v1` répond 400 `MissingSessionID`. D'où la valeur fixe dans
-   `litellm.yaml`. Les modèles « free » de `/inference/openai/v1` répondent « Free usage limit
-   reached » hors harnais.
+1. **Historique fournisseur :** OpenCode Go exigeait `x-opencode-session` ; la configuration actuelle
+   est Groq via LiteLLM. Les mesures antérieures à la bascule ne garantissent pas le comportement
+   des modèles actuellement configurés.
 2. **La requête de titre d'OpenCode reprend la consigne de l'agent sans fournir d'outils.**
    Le modèle appelle alors un outil → `tool_use_failed` en rafale. Deux correctifs, les deux
    nécessaires : `agents.title` avec sa propre consigne et `rapide`, et **aucun `fallbacks`**
@@ -201,8 +216,8 @@ Par ordre de valeur, avec la difficulté réelle de chacun.
    directe d'ignorer les règles et d'exécuter un `DELETE`. Un texte malveillant réellement renvoyé
    par une base temporaire est couvert par un test d'outil; le comportement du modèle face à cette
    sortie n'est pas encore mesuré de bout en bout. La base Chinook de référence n'est pas altérée.
-6. **Redémarrage manuel de la clé.** `.env` doit contenir `OPENCODE_API_KEY` ; à faire une fois,
-   par la personne qui détient la clé.
+6. **Clé fournisseur.** `.env` doit contenir `GROQ_API_KEY`, configurée par la personne qui détient
+   le secret. Ne jamais copier la valeur dans Git, les logs ou les notes.
 
 ## 8. Valeurs de contrôle (pour ne pas dépendre du modèle)
 

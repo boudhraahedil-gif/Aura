@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 export PATH="$HOME/.local/bin:$HOME/AppData/Roaming/npm:/c/Program Files/nodejs:$PATH"
 export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
 set -a; source .env; set +a
-: "${OPENCODE_API_KEY:?OPENCODE_API_KEY manquante dans .env (clé lue par litellm.yaml)}"
+: "${GROQ_API_KEY:?GROQ_API_KEY manquante dans .env (clé lue par litellm.yaml)}"
 : "${LITELLM_KEY:?LITELLM_KEY manquante dans .env (utilisée par Hindsight)}"
 LITELLM_PORT="${LITELLM_PORT:-4000}"
 HINDSIGHT_PORT="${HINDSIGHT_PORT:-8888}"

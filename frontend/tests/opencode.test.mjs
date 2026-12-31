@@ -38,6 +38,22 @@ test('normalizes legacy OpenCode message envelopes', () => {
   assert.equal(snapshot.messages[0].isComplete, true)
 })
 
+test('does not display model reasoning as an assistant response', () => {
+  const snapshot = normalizeMessages([
+    {
+      id: 'assistant_reasoning',
+      type: 'assistant',
+      content: [
+        { type: 'reasoning', text: 'Internal planning that should remain hidden.' },
+        { type: 'text', text: 'Réponse destinée à l’utilisateur.' },
+      ],
+      time: { created: 1, completed: 2 },
+    },
+  ])
+
+  assert.equal(snapshot.messages[0].text, 'Réponse destinée à l’utilisateur.')
+})
+
 test('surfaces failed OpenCode turns instead of leaving the thread waiting', () => {
   const snapshot = normalizeMessages([
     {

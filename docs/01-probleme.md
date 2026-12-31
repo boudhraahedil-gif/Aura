@@ -57,7 +57,7 @@ local. Valeurs de contrôle : CA total 2 328,60 · USA 523,06 · Canada 303,96 �
 
 ## Faisabilité technique
 
-Modèle `deepseek-v4.1-flash` servi par OpenCode Go, derrière LiteLLM (alias `principal`) ;
+Modèle Groq `gpt-oss-120b`, derrière LiteLLM (alias `principal`) ;
 harnais OpenCode ;
 outils MCP Python typés Pydantic. Quatre outils prévus, deux réalisés (`decrire_schema`,
 `executer_requete`), deux en semaine 2 et 6 (`rediger_reponse`, `tracer_graphique`). Interface React

@@ -30,7 +30,7 @@ Prérequis : Python 3.12, Node 22/npm, Docker Compose, git et `uv`.
 npm install -g @opencode/cli@2.2.5
 uv tool install "litellm[proxy]==1.109.1"
 uv venv .venv && uv pip install -p .venv -r requirements.txt
-cp .env.example .env        # renseigner OPENCODE_API_KEY et OPENCODE_SERVER_PASSWORD
+cp .env.example .env        # renseigner GROQ_API_KEY et OPENCODE_SERVER_PASSWORD
 ```
 
 ## Lancer
