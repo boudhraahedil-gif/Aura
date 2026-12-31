@@ -249,7 +249,7 @@ function App() {
   return (
     <AssistantRuntimeProvider runtime={runtime}>
       <div className="flex h-svh min-h-[560px] overflow-hidden bg-background text-foreground">
-        <aside className="hidden w-[260px] shrink-0 flex-col border-r border-border/70 bg-[#f3f5f1] px-4 py-5 md:flex">
+        <aside className="hidden w-[260px] shrink-0 flex-col border-r border-border/70 bg-[#f1f5f9] px-4 py-5 md:flex">
           <a className="mb-8 flex items-center gap-3 px-2" href="#" aria-label="AURA accueil">
             <span className="flex size-10 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-sm">
               <Sparkles className="size-5" />
@@ -331,7 +331,7 @@ function App() {
                 <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
                   {client ? (
                     <>
-                      <span className="size-1.5 rounded-full bg-emerald-500" />
+                      <span className="size-1.5 rounded-full bg-blue-500" />
                       Espace privé actif
                     </>
                   ) : (
@@ -403,7 +403,7 @@ function App() {
                         onClick={() => void sendMessage(prompt)}
                         className={`group flex min-h-[92px] items-start gap-3 rounded-2xl border border-border/80 bg-white p-4 text-left transition hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-md disabled:cursor-not-allowed disabled:opacity-55 ${index > 1 ? 'hidden sm:flex' : ''}`}
                       >
-                        <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#eff5f0] text-primary transition group-hover:bg-primary group-hover:text-white">
+                        <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#eff6ff] text-primary transition group-hover:bg-primary group-hover:text-white">
                           <Icon className="size-4" />
                         </span>
                         <span>
@@ -433,7 +433,7 @@ function App() {
                           <div
                             className={`min-w-0 max-w-[88%] ${
                               isUser
-                                ? 'rounded-2xl rounded-br-md bg-[#eaf1eb] px-4 py-3 text-foreground'
+                                ? 'rounded-2xl rounded-br-md bg-[#dbeafe] px-4 py-3 text-foreground'
                                 : 'flex-1 pt-1 text-foreground'
                             }`}
                           >
@@ -482,7 +482,7 @@ function App() {
             )}
 
             <div className="shrink-0 px-4 pb-4 pt-2 sm:px-8 sm:pb-6">
-              <ComposerPrimitive.Root className="mx-auto max-w-3xl rounded-[22px] border border-border bg-white p-3 shadow-[0_8px_35px_-20px_rgba(27,45,34,0.28)] transition focus-within:border-primary/35 focus-within:shadow-[0_10px_40px_-20px_rgba(47,109,84,0.4)]">
+              <ComposerPrimitive.Root className="mx-auto max-w-3xl rounded-[22px] border border-border bg-white p-3 shadow-[0_8px_35px_-20px_rgba(15,23,42,0.14)] transition focus-within:border-primary/35 focus-within:shadow-[0_10px_40px_-20px_rgba(37,99,235,0.28)]">
                 <ComposerPrimitive.Input
                   aria-label="Votre question"
                   placeholder={client ? 'Posez votre question à AURA…' : 'Connectez-vous pour commencer…'}
@@ -508,7 +508,7 @@ function App() {
         </main>
 
         {permissions[0] && (
-          <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[#16231c]/55 p-4 backdrop-blur-sm">
+          <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[#0f172a]/55 p-4 backdrop-blur-sm">
             <section
               aria-labelledby="permission-title"
               aria-modal="true"
@@ -530,7 +530,7 @@ function App() {
                 Vous pouvez autoriser cette action une seule fois ou la refuser.
               </p>
               {permissions[0].metadata?.input !== undefined && (
-                <pre className="mt-4 max-h-48 overflow-auto rounded-xl bg-[#f3f5f1] p-3 text-xs leading-5 text-foreground">
+                <pre className="mt-4 max-h-48 overflow-auto rounded-xl bg-[#f1f5f9] p-3 text-xs leading-5 text-foreground">
                   {JSON.stringify(permissions[0].metadata.input, null, 2).slice(0, 4000)}
                 </pre>
               )}

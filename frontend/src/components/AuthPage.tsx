@@ -105,7 +105,7 @@ export function AuthPage({ onAuthenticated, serviceError }: AuthPageProps) {
   }
 
   return (
-    <main className="min-h-svh overflow-hidden bg-[#f7f8f5] text-[#202820]">
+    <main className="min-h-svh overflow-hidden bg-[#f8fafc] text-[#1e293b]">
       <div className="mx-auto flex min-h-svh max-w-7xl flex-col px-5 py-5 sm:px-8 lg:px-12">
         <header className="flex items-center justify-between">
           <a className="flex items-center gap-3" href="/" aria-label="AURA accueil">
@@ -125,7 +125,7 @@ export function AuthPage({ onAuthenticated, serviceError }: AuthPageProps) {
 
         <div className="grid flex-1 items-center gap-12 py-12 lg:grid-cols-[1.05fr_0.95fr] lg:gap-20 lg:py-16">
           <section className="mx-auto w-full max-w-xl">
-            <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-[#dfe8df] bg-white px-3 py-1.5 text-xs font-medium text-primary shadow-sm">
+            <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-[#dbeafe] bg-white px-3 py-1.5 text-xs font-medium text-primary shadow-sm">
               <span className="size-1.5 rounded-full bg-primary" />
               Votre copilote commercial
             </div>
@@ -160,9 +160,9 @@ export function AuthPage({ onAuthenticated, serviceError }: AuthPageProps) {
             </p>
           </section>
 
-          <section className="mx-auto w-full max-w-md rounded-[28px] border border-[#e5e9e2] bg-white p-6 shadow-[0_24px_80px_-40px_rgba(28,52,35,0.3)] sm:p-8">
+          <section className="mx-auto w-full max-w-md rounded-[28px] border border-[#e2e8f0] bg-white p-6 shadow-[0_24px_80px_-40px_rgba(30,64,175,0.14)] sm:p-8">
             <div className="mb-7">
-              <div className="mb-5 flex size-11 items-center justify-center rounded-2xl bg-[#eaf1eb] text-primary">
+              <div className="mb-5 flex size-11 items-center justify-center rounded-2xl bg-[#eff6ff] text-primary">
                 {mode === 'register' ? <Sparkles className="size-5" /> : <MailCheck className="size-5" />}
               </div>
               <h2 className="text-2xl font-semibold tracking-tight">
@@ -175,7 +175,7 @@ export function AuthPage({ onAuthenticated, serviceError }: AuthPageProps) {
               </p>
             </div>
 
-            <div className="mb-6 grid grid-cols-2 rounded-xl bg-[#f3f5f1] p-1">
+            <div className="mb-6 grid grid-cols-2 rounded-xl bg-[#f1f5f9] p-1">
               <ModeButton active={mode === 'register'} onClick={() => setMode('register')}>
                 Inscription
               </ModeButton>
@@ -224,7 +224,7 @@ export function AuthPage({ onAuthenticated, serviceError }: AuthPageProps) {
                 </p>
               )}
               {notice && (
-                <p role="status" className="rounded-xl border border-[#d7e7d9] bg-[#f1f7f1] p-3 text-sm leading-5 text-[#315c3e]">
+                <p role="status" className="rounded-xl border border-[#bfdbfe] bg-[#eff6ff] p-3 text-sm leading-5 text-[#1e40af]">
                   {notice}
                 </p>
               )}
@@ -261,7 +261,7 @@ export function AuthPage({ onAuthenticated, serviceError }: AuthPageProps) {
           </section>
         </div>
 
-        <footer className="flex flex-col justify-between gap-2 border-t border-[#e6eae4] py-5 text-xs text-muted-foreground sm:flex-row">
+        <footer className="flex flex-col justify-between gap-2 border-t border-[#e2e8f0] py-5 text-xs text-muted-foreground sm:flex-row">
           <span>© AURA · Votre copilote commercial</span>
           <span>Analyses vérifiables, décisions maîtrisées.</span>
         </footer>
@@ -281,7 +281,7 @@ function Feature({
 }) {
   return (
     <div className="flex gap-3">
-      <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl border border-[#e5ebe4] bg-white text-primary">
+      <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl border border-[#e2e8f0] bg-white text-primary">
         <Icon className="size-4" />
       </span>
       <div>
